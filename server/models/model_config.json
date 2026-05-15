@@ -1,0 +1,4 @@
+{
+  "modelName": "mobilenet_1d",
+  "preprocessMode": "FFT_FEATURES"
+}

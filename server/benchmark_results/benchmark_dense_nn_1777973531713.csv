@@ -1,0 +1,12 @@
+{
+  "modelName": "dense_nn",
+  "preprocessMode": "FFT_FEATURES",
+  "timestamp": 1777973531713,
+  "durationMs": 1800103,
+  "inferenceCount": 5439,
+  "consumptionMahPerHour": 0.0000,
+  "meanLatencyMs": 0.0509,
+  "peakMemoryKb": 63416,
+  "startBatteryPct": 100,
+  "endBatteryPct": 100
+}

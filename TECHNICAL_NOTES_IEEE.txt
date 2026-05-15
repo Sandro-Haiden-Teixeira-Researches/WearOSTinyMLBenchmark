@@ -1,0 +1,548 @@
+================================================================================
+  WEAROS TINYML BENCHMARK — TECHNICAL NOTES FOR IEEE SENSORS LETTERS
+================================================================================
+  Project: On-Device TinyML Inference Benchmarking on Samsung Galaxy Watch Ultra
+  Target journal: IEEE Sensors Letters
+  Last updated: 2026-05-11
+================================================================================
+
+
+────────────────────────────────────────────────────────────────────────────────
+1. SYSTEM ARCHITECTURE
+────────────────────────────────────────────────────────────────────────────────
+
+The benchmark system consists of three components:
+
+  A. WearOS Application (Kotlin, Jetpack Compose)
+     - Runs entirely on-device (Samsung Galaxy Watch Ultra, WearOS 5)
+     - Collects IMU data via Android SensorManager at SENSOR_DELAY_FASTEST
+     - Preprocesses data and runs TFLite inference locally (no cloud offload)
+     - Records per-inference metrics: latency, battery state, memory usage, HR
+     - Uploads results as CSV to benchmark server over Wi-Fi (OkHttp)
+
+  B. Benchmark Server (Node.js / Express, port 3000)
+     - Stores TFLite models and serves them OTA to the watch
+     - Receives CSV results from the watch
+     - Stores inference logs (JSONL) and benchmark CSVs
+     - Notifies the watch of model updates via WebSocket
+
+  C. Training Pipeline (Python 3.12 / TensorFlow 2.21)
+     - Trains 4 model architectures on EdgeImpulse-exported IMU data
+     - Exports each model as float32 TFLite with DEFAULT quantization
+     - Generates a test_vector.json for on-device preprocessor validation
+
+
+────────────────────────────────────────────────────────────────────────────────
+2. TARGET HARDWARE
+────────────────────────────────────────────────────────────────────────────────
+
+  2.1  Primary benchmark device — Samsung Galaxy Watch Ultra
+  ───────────────────────────────────────────────────────────
+  Device           : Samsung Galaxy Watch Ultra (SM-L705U / SM-L705F)
+  Released         : July 2024
+  SoC              : Samsung Exynos W1000 (3nm GAAP, first 3nm wearable SoC)
+  CPU              : Quad-core heterogeneous:
+                       2× ARM Cortex-A78 (performance) @ 1.6 GHz
+                       2× ARM Cortex-A55 (efficiency)  @ 1.2 GHz
+  GPU              : ARM Mali-G68
+  RAM              : 2 GB LPDDR5
+  Flash            : 32 GB UFS
+  OS               : WearOS 5.0 (Android 14, API 34)
+  Display          : 1.5" LTPO Super AMOLED, 480×480 px
+  IMU              : Accelerometer + Gyroscope (6-DoF)
+  Heart rate       : PPG (available via health-services-client)
+  BIA / ECG        : Samsung BioActive Sensor (body composition, ECG, SpO2)
+  Battery          : 590 mAh
+  Connectivity     : Wi-Fi 802.11 a/b/g/n/ac (2.4 GHz + 5 GHz)
+
+  Android app configuration for Galaxy Watch Ultra:
+    minSdk    = 30  (WearOS 3+; runs on WearOS 5 / API 34 without changes)
+    targetSdk = 36
+    ABI       : arm64-v8a (primary — Cortex-A78/A55 are ARMv8.2-A 64-bit)
+                armeabi-v7a (fallback — kept for compatibility)
+
+  2.2  Novelty and relevance of the Exynos W1000
+  ─────────────────────────────────────────────────
+  The Galaxy Watch Ultra is the first consumer smartwatch built on a 3nm process
+  node (GAAP — Gate-All-Around Process). Prior WearOS benchmarks in the literature
+  have targeted 5nm (Exynos W920, Galaxy Watch 4/5) or older 10nm / 28nm SoCs.
+  The Exynos W1000 introduces:
+    - Cortex-A78 high-performance cores (vs. A55-only in W920), adding out-of-order
+      execution, wider SIMD (128-bit NEON / Advanced SIMD), and larger L2/L3 caches
+    - LPDDR5 memory bandwidth (vs. LPDDR4 on W920)
+    - Significantly higher single-thread performance relevant to sequential TFLite
+      inference (no GPU delegate used — CPU-only, standard TFLite runtime)
+  Characterizing TinyML inference efficiency on W1000 fills a gap in the existing
+  literature and provides a baseline for future wearable ML hardware designs.
+
+  2.3  Reference platform (for context, not benchmarked)
+  ────────────────────────────────────────────────────────
+  Device  : Samsung Galaxy Watch 4 (SM-R860 / SM-R870 / SM-R880 / SM-R890)
+  SoC     : Exynos W920 (5nm, dual-core ARM Cortex-A55 @ 1.18 GHz)
+  RAM     : 1.5 GB LPDDR4
+  OS      : WearOS 3.5 (Android 11, API 30)
+  Battery : 247 mAh (44 mm) / 361 mAh (46 mm)
+  Wi-Fi   : 802.11 b/g/n (2.4 GHz only)
+  Note    : Listed for architectural comparison in the paper's Related Work /
+            Experimental Setup section; all measurements in this paper are from
+            the Galaxy Watch Ultra unless explicitly stated otherwise.
+
+
+────────────────────────────────────────────────────────────────────────────────
+3. DATASET
+────────────────────────────────────────────────────────────────────────────────
+
+  Name         : FallTL — Fall and Activities of Daily Living with IMU
+  DOI          : https://doi.org/10.5281/zenodo.17552449
+  Task         : Binary classification — fall detection
+  Classes      : fall (1), adl (0)
+
+  Sensor placement used: LW (Left Wrist / Left Forearm)
+    Rationale: The LW sensor position matches the wrist placement of the Galaxy
+    Watch Ultra and is the only sensor location relevant for smartwatch inference.
+    Files are selected by the pattern *_LW_* in the filename (second underscore
+    token == "LW"). Fall-direction files (e.g., F01LW_BW_n.csv) are excluded.
+
+  Sensor axes  : AccX, AccY, AccZ (accelerometer), GyrX, GyrY, GyrZ (gyroscope)
+                 Additional Euler angles present in CSV but not used.
+  Raw sampling rate: 200 Hz
+  Training sampling rate: 50 Hz (downsampled by factor 4 — every 4th row)
+
+  Activities:
+    ADL (label = 0): 12 activities of daily living — walking, sitting, standing,
+      lying down, eating, drinking, writing, brushing teeth, using phone,
+      climbing stairs, descending stairs, vacuuming (D* prefix files)
+    Fall (label = 1): 6 fall types — forward, backward, lateral-left, lateral-right,
+      roll, syncope (F* prefix files)
+
+  Subject counts:
+    ADL subjects : 81 total — subjects 1–64 assigned to training, 65+ to test
+    Fall subjects: 26 total — subjects 1–20 assigned to training, 21+ to test
+
+  Split strategy: subject-based (no window leakage between train and test sets)
+    Training windows: ADL subjects 1–64 + Fall subjects 1–20
+    Test windows    : ADL subjects 65–81 + Fall subjects 21–26
+    Approximate window counts: TBD (depends on available LW files per subject)
+
+  Window parameters:
+    Window size : 125 samples @ 50 Hz = 2.5 seconds
+    Stride      : 62 samples (50% overlap, ~1.24 s)
+
+  File naming convention (flat CSV directory):
+    D<activity_code>_LW_<subject_id>.csv  → label = 0 (ADL)
+    F<fall_code>_LW_<subject_id>.csv      → label = 1 (fall)
+
+  Dataset directory structure:
+    FallTL/   (flat directory, all CSV files at root level)
+
+
+────────────────────────────────────────────────────────────────────────────────
+4. FEATURE ENGINEERING / PREPROCESSING
+────────────────────────────────────────────────────────────────────────────────
+
+Two preprocessing modes are implemented, matched exactly between Python (training)
+and Kotlin (on-device inference):
+
+  4.1  FFT_FEATURES  (used by: dense_nn, random_forest, mobilenet_1d)
+  ─────────────────────────────────────────────────────────────────────
+  Input  : window of shape (125, 6)  — 125 timesteps × 6 IMU axes
+  Output : 378-float feature vector
+
+  Steps:
+    1. For each of the 6 axes independently:
+       a. Extract the 125-sample 1-D signal.
+       b. Compute the real-valued DFT (equivalent to numpy.fft.rfft):
+            N = 125  →  rfft produces N//2 + 1 = 63 complex bins
+            frequencies represented: 0 Hz, 0.4 Hz, 0.8 Hz, ..., 25 Hz
+       c. Compute log-magnitude spectrum:
+            log_mag[k] = log(|X[k]| + 1e-10)   for k = 0..62
+    2. Concatenate the 6 × 63 log-magnitude arrays → 378 floats
+    3. No additional normalization is applied (scale = 1)
+
+  Axis order in feature vector: [ax₀..ax₆₂, ay₀..ay₆₂, az₀..az₆₂,
+                                  gx₀..gx₆₂, gy₀..gy₆₂, gz₀..gz₆₂]
+
+  IMPORTANT — DFT implementation note:
+    Apache Commons Math3 FastFourierTransformer requires power-of-2 input
+    (N = 2^k). Since N = 125 is not a power of 2, the Kotlin implementation
+    uses a direct O(N²) DFT:
+
+        X[k] = Σ_{t=0}^{N-1} x[t] · exp(-j·2π·k·t / N)
+             = Σ_{t=0}^{N-1} x[t] · [cos(2π·k·t/N) - j·sin(2π·k·t/N)]
+
+    Magnitude: |X[k]| = sqrt(Re² + Im²)
+
+    This is numerically equivalent to numpy.fft.rfft for N = 125.
+    Validation: on-device max absolute difference vs. Python reference < 1e-4.
+    The PreprocessorValidator class downloads a test_vector.json from the server
+    and asserts this tolerance at app startup.
+    Note: on the Exynos W1000 (ARMv8.2-A), float32 arithmetic follows IEEE 754
+    strictly; sub-1e-6 discrepancies are due to compiler rounding differences
+    between JVM (Kotlin) and CPython, not hardware-specific behavior.
+
+  4.2  RAW_SEQUENCE  (used by: lstm)
+  ─────────────────────────────────────────────────────────────────────
+  Input  : window of shape (125, 6)
+  Output : tensor of shape (1, 125, 6) — no feature extraction
+
+  The raw accelerometer and gyroscope values are passed directly to the LSTM
+  as a time-series sequence. Values are float32 as recorded by the sensor.
+
+
+────────────────────────────────────────────────────────────────────────────────
+5. MODEL ARCHITECTURES AND TRAINING
+────────────────────────────────────────────────────────────────────────────────
+
+All models output a 2-element softmax probability vector [P(adl), P(fall)].
+Training framework: TensorFlow / Keras 2.21, Python 3.12.
+Random seed: 42.
+Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor, 50 Hz.
+
+  5.1  Dense Neural Network (dense_nn)
+  ──────────────────────────────────────
+  Architecture   : Input(378) → Dense(64, ReLU) → Dense(32, ReLU) → Dense(2, Softmax)
+  Parameters     : ~30,000 trainable (approx)
+  Input shape    : (1, 378)  [FFT_FEATURES]
+  Training       : Adam optimizer, sparse_categorical_crossentropy loss
+                   40 epochs, batch=32, 10% validation split
+  TFLite size    : TBD
+  Accuracy (test): TBD
+
+  5.2  Random Forest → TFLite via Knowledge Distillation (random_forest)
+  ────────────────────────────────────────────────────────────────────────
+  Architecture   : RandomForestClassifier (n_estimators=100, max_depth=10, random_state=42)
+                   — knowledge-distilled into a compact Keras proxy for TFLite export
+  Proxy Keras    : Input(378) → Dense(32, ReLU) → Dense(16, ReLU) → Dense(2, Softmax)
+  Input shape    : (1, 378)  [FFT_FEATURES]
+  Export method  : RF trained normally for accuracy evaluation; Keras proxy trained
+                   on RF soft probability outputs (KL-divergence loss); proxy exported
+                   to TFLite. Direct ONNX→TFLite conversion (onnx-tf, skl2onnx) is
+                   NOT used because tensorflow-addons is unavailable for Python ≥ 3.12.
+  TFLite size    : TBD  (proxy model)
+  RF accuracy    : TBD  (scikit-learn, on raw RF, for paper reporting)
+  Proxy accuracy : TBD  (post-quantization TFLite, should be cited as proxy)
+
+  NOTE FOR PAPER: The TFLite binary benchmarked on-device is the Keras proxy, not
+  the RF itself. Inference latency and memory measurements reflect the proxy
+  architecture. The paper must report both RF accuracy and proxy accuracy separately.
+
+  5.3  LSTM (lstm)
+  ──────────────────────────────────────
+  Architecture   : Input(125, 6) → LSTM(32, unroll=False) → Dense(2, Softmax)
+  Parameters     : ~5,000 trainable (approx)
+  Input shape    : (1, 125, 6)  [RAW_SEQUENCE]
+  Training       : Adam optimizer, 40 epochs, batch=32, 10% validation split
+  TFLite size    : TBD
+  Accuracy (test): TBD
+
+  IMPORTANT — unroll=False (dynamic LSTM):
+    With WINDOW_SIZE=125, unroll=True would unroll the LSTM 125 times, generating
+    a ~380 KB TFLite model (impractical for wearable deployment). LiteRT 1.0.1
+    supports dynamic LSTM (unroll=False) via the WHILE op without requiring the
+    Flex/Select delegate. The training script attempts unroll=False first and
+    falls back to unroll=True only if TFLite conversion fails. The paper should
+    report the final unroll mode used and resulting model size.
+
+  5.4  MobileNet-style 1D CNN (mobilenet_1d)
+  ────────────────────────────────────────────
+  Architecture   : Input(378, 1) → Conv1D(32, 3, ReLU) → DepthwiseConv1D(3, ReLU)
+                   → PointwiseConv1D(64) → GlobalAvgPool → Dense(2, Softmax)
+  Input shape    : (1, 378, 1)  [FFT_FEATURES reshaped as 1-D signal]
+  Training       : Adam optimizer, 40 epochs, batch=32, 10% validation split
+  TFLite size    : TBD
+  Accuracy (test): TBD
+
+
+────────────────────────────────────────────────────────────────────────────────
+6. TFLite EXPORT AND QUANTIZATION
+────────────────────────────────────────────────────────────────────────────────
+
+  Converter     : tf.lite.TFLiteConverter.from_keras_model()
+  Optimizations : [tf.lite.Optimize.DEFAULT]
+                  Dynamic-range quantization: weights quantized to int8,
+                  activations quantized dynamically at runtime (float32 I/O).
+  Input dtype   : float32
+  Output dtype  : float32
+  Op set        : TFLITE_BUILTINS only (no SELECT_TF_OPS / Flex delegate)
+
+  FULLY_CONNECTED op version: 12
+    Models exported with TF 2.17+ use FULLY_CONNECTED opcode version 12.
+    The legacy Maven artifact org.tensorflow:tensorflow-lite (up to 2.16.1)
+    does NOT support version 12. The WearOS app therefore uses the successor
+    artifact: com.google.ai.edge.litert:litert:1.0.1 (LiteRT, released Oct 2024),
+    which supports FULLY_CONNECTED v12 and maintains API compatibility with the
+    original org.tensorflow.lite package.
+
+  On-device runtime (Android):
+    Artifact  : com.google.ai.edge.litert:litert:1.0.1
+    Interpreter options: numThreads = 2
+    Input buffer: ByteBuffer.allocateDirect (direct, native order)
+    Delegate  : None (CPU-only). The Exynos W1000 NPU is not exposed through
+                the standard TFLite delegate API on WearOS 5.0 as of this writing;
+                all inference runs on the CPU cores, which is the relevant scenario
+                for fair comparison with prior work on weaker SoCs.
+
+
+────────────────────────────────────────────────────────────────────────────────
+7. ON-DEVICE BENCHMARK METRICS
+────────────────────────────────────────────────────────────────────────────────
+
+The following metrics are recorded per inference and written to a CSV file:
+
+  timestamp           : Unix epoch ms (System.currentTimeMillis())
+  modelName           : dense_nn | random_forest | lstm | mobilenet_1d
+  preprocessMode      : FFT_FEATURES | RAW_SEQUENCE
+  batteryLevel        : % (BatteryManager.EXTRA_LEVEL)
+  chargeMicroAh       : µAh (BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+  currentMicroA       : µA  (BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+  inferenceResult     : "fall" | "adl"
+  inferenceConfidence : softmax probability of predicted class [0.0, 1.0]
+  inferenceTimeMs     : wall-clock time for interpreter.run() in milliseconds
+  memoryUsedKb        : totalPrivateDirty KB (Debug.getMemoryInfo)
+  heartRateBpm        : BPM from health-services-client MeasureClient (-1 if unavailable)
+
+  Battery consumption calculation:
+    consumption_mAh/h = (ΔchargeCounter_µAh / duration_s) × 3600 / 1000
+    where ΔchargeCounter = chargeMicroAh_start − chargeMicroAh_end
+
+  Note on battery capacity: the Galaxy Watch Ultra has a 590 mAh battery,
+  approximately 1.6–2.4× the capacity of the Watch 4. Absolute mAh/h consumption
+  values are hardware-independent; percentage-based drain figures should cite
+  the 590 mAh nominal capacity.
+
+  Benchmark session duration: 30 minutes (1800 seconds)
+  Battery snapshot interval : every 5 minutes
+  Sensor registration       : SENSOR_DELAY_FASTEST (HIGH_SAMPLING_RATE_SENSORS)
+  Sample tick (inference)   : 20 ms delay loop (50 Hz, matching FallTL training rate)
+  CPU active                : PARTIAL_WAKE_LOCK held for duration + 60s buffer
+
+
+────────────────────────────────────────────────────────────────────────────────
+8. SENSOR DATA ACQUISITION
+────────────────────────────────────────────────────────────────────────────────
+
+  API        : android.hardware.SensorManager
+  Sensors    : TYPE_ACCELEROMETER + TYPE_GYROSCOPE
+  Rate       : SENSOR_DELAY_FASTEST (0 µs delay, requires HIGH_SAMPLING_RATE_SENSORS)
+  Strategy   : Callback updates latestAccel[3] and latestGyro[3] atomically (@Volatile)
+               Preprocessor samples these at ~10 Hz via 100ms coroutine delay.
+               Note: sensor events may arrive faster; only the latest value at each
+               tick is used (no buffering beyond the 25-sample circular window).
+
+  Heart rate (real-time, WearOS):
+    API      : androidx.health.services.client (health-services-client:1.1.0-alpha02)
+    Class    : MeasureClient
+    Data type: DataType.HEART_RATE_BPM (DeltaDataType, SampleDataPoint<Double>)
+    API note : registerMeasureCallback() is SYNCHRONOUS (no suspend/await).
+               getCapabilities() and unregisterMeasureCallback() are SUSPEND
+               extensions (MeasureClientExtensionKt). Requires BODY_SENSORS permission.
+
+  Heart rate (historical, Samsung Health):
+    API      : com.samsung.android.sdk.health.data (Samsung Health Data SDK 1.1.0)
+    Entry    : HealthDataService.getStore(context) → HealthDataStore
+    Read     : store.readData(ReadDataRequest) — coroutine suspend function
+    Data     : DataTypes.HEART_RATE → DataType.HeartRateType.HEART_RATE (Float bpm)
+    Note     : Historical API only; not real-time streaming. SDK packaged as local AAR:
+               samsung-sdk/libs/samsung-health-data-api-1.1.0.aar
+    BIA data : DataTypes.BODY_COMPOSITION → fields BODY_FAT, SKELETAL_MUSCLE_MASS,
+               FAT_FREE_MASS, TOTAL_BODY_WATER, BMI, WEIGHT, HEIGHT
+               (available on Galaxy Watch Ultra via BioActive Sensor)
+
+
+────────────────────────────────────────────────────────────────────────────────
+9. KEY ANDROID / WEAROS API DECISIONS
+────────────────────────────────────────────────────────────────────────────────
+
+  9.1  WearOS 5 / Android 14 (API 34) compatibility
+    The app declares minSdk = 30. Galaxy Watch Ultra runs API 34 and is fully
+    covered. No behavior changes in API 31–34 affect the benchmark logic.
+    The HIGH_SAMPLING_RATE_SENSORS permission (required since API 31) is declared.
+
+  9.2  Cleartext HTTP
+    android:usesCleartextTraffic="true" is set in the application manifest.
+    The benchmark server communicates over HTTP (not HTTPS) on the local Wi-Fi
+    network. Android blocks cleartext traffic by default since API 28; this flag
+    permits it. Acceptable for a controlled lab/research environment.
+
+  9.3  Permissions declared in AndroidManifest.xml
+    INTERNET                    — Wi-Fi model download and log upload
+    ACCESS_NETWORK_STATE        — network availability check
+    WAKE_LOCK                   — PARTIAL_WAKE_LOCK during 30-min session
+    BODY_SENSORS                — heart rate access
+    HIGH_SAMPLING_RATE_SENSORS  — SENSOR_DELAY_FASTEST (> 200 Hz, API 31+)
+    FOREGROUND_SERVICE          — long-running benchmark service
+    FOREGROUND_SERVICE_HEALTH   — health-related foreground service (WearOS)
+
+  9.4  Samsung Health Data SDK (AAR) and Gradle
+    The Samsung AAR is stored locally at samsung-sdk/libs/.
+    Because the project uses PREFER_SETTINGS repository mode (settings.gradle.kts),
+    the flatDir repository MUST be declared in dependencyResolutionManagement in
+    settings.gradle.kts. Declaring it only in app/build.gradle.kts causes:
+      "Build was configured to prefer settings repositories over project repositories
+       but repository 'flatDir' was added by build file 'app/build.gradle.kts'"
+
+  9.5  Circular buffer for sliding window
+    The Preprocessor maintains a 125×6 circular buffer. writeIndex points to the
+    oldest position (next write location). Linearization:
+      orderedSample[i] = buffer[(writeIndex + i) % WINDOW_SIZE]
+    The buffer fills after the first 125 samples (isReady() returns true),
+    which at 50 Hz corresponds to 2.5 seconds of sensor data.
+
+
+────────────────────────────────────────────────────────────────────────────────
+10. MODEL SUMMARY TABLE (for paper)
+────────────────────────────────────────────────────────────────────────────────
+
+  ┌──────────────────┬──────────────┬──────────────┬─────────┬──────────┐
+  │ Model            │ Input shape  │ Preprocess   │ Size    │ Acc (%)  │
+  ├──────────────────┼──────────────┼──────────────┼─────────┼──────────┤
+  │ dense_nn         │ (1, 378)     │ FFT_FEATURES │ TBD     │ TBD      │
+  │ random_forest*   │ (1, 378)     │ FFT_FEATURES │ TBD     │ TBD      │
+  │ lstm             │ (1, 125, 6)  │ RAW_SEQUENCE │ TBD     │ TBD      │
+  │ mobilenet_1d     │ (1, 378, 1)  │ FFT_FEATURES │ TBD     │ TBD      │
+  └──────────────────┴──────────────┴──────────────┴─────────┴──────────┘
+  * random_forest TFLite is a Keras proxy model (knowledge distillation).
+    RF original and proxy accuracies to be reported separately.
+    Sizes are post dynamic-range-quantization .tflite binaries.
+    Accuracy evaluated on subject-based test split (subjects 65+ ADL, 21+ Fall).
+    Dataset: FallTL, LW sensor, 50 Hz, 125-sample windows.
+    Accuracy values TBD — run train_and_export.py against ~/Downloads/FallTL.
+
+  Inference benchmarks (TO BE FILLED after physical device runs):
+  ┌──────────────────┬──────────────┬────────────┬──────────┬──────────────┐
+  │ Model            │ Latency (ms) │ Mem. (KB)  │ mAh/h   │ Device       │
+  ├──────────────────┼──────────────┼────────────┼──────────┼──────────────┤
+  │ dense_nn         │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
+  │ random_forest    │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
+  │ lstm             │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
+  │ mobilenet_1d     │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
+  └──────────────────┴──────────────┴────────────┴──────────┴──────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────
+11. SOFTWARE DEPENDENCIES
+────────────────────────────────────────────────────────────────────────────────
+
+  WearOS App (app/build.gradle.kts):
+    com.google.ai.edge.litert:litert:1.0.1            — TFLite runtime (LiteRT)
+    com.google.ai.edge.litert:litert-support:1.0.1    — LiteRT support library
+    com.squareup.okhttp3:okhttp:4.12.0                — HTTP client
+    com.google.code.gson:gson:2.10.1                  — JSON serialization
+    org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3
+    org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.7.3
+    org.apache.commons:commons-math3:3.6.1            — (included; not used for FFT)
+    androidx.health:health-services-client:1.1.0-alpha02
+    samsung-health-data-api-1.1.0.aar                 — local AAR
+
+  Python training (scripts/requirements.txt):
+    tensorflow >= 2.14.0  (tested: 2.21.0)
+    scikit-learn >= 1.3.0
+    numpy >= 1.24.0
+    pandas >= 2.0.0
+    requests >= 2.31.0
+    NOTE: onnx-tf, skl2onnx, onnx, emlearn are NOT used (Python 3.12 incompatible).
+
+  Benchmark server (server/package.json):
+    express: ^4.18.2
+    multer: ^1.4.5-lts.1
+    ws: ^8.17.0
+    Node.js >= 18.0.0
+
+
+────────────────────────────────────────────────────────────────────────────────
+12. BENCHMARK PROCEDURE (for Methods section)
+────────────────────────────────────────────────────────────────────────────────
+
+  1. Run train_and_export.py to train all 4 models and upload to server:
+       python train_and_export.py \
+         --dataset ../FallTL \
+         --server http://<HOST_IP>:3000
+     Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449)
+     Located at: <project_root>/FallTL/
+     Expects flat CSV directory with files matching *_LW_*.csv pattern.
+
+  2. Install WearOS APK on Galaxy Watch Ultra via ADB or Android Studio.
+     The Watch Ultra must be on the same Wi-Fi network as the benchmark server.
+
+  3. Configure ModelLoader.SERVER_BASE_URL to the host machine's LAN IP
+     (e.g., http://192.168.1.X:3000).
+
+  4. For each of the 4 models:
+     a. Set the active model on the server:
+          curl -X POST http://<HOST>:3000/benchmark/model \
+            -F "file=@exported_models/<model>.tflite" \
+            -F "modelName=<model>" \
+            -F "preprocessMode=<FFT_FEATURES|RAW_SEQUENCE>"
+     b. Open the app on the watch, press Start.
+     c. App validates preprocessor alignment (test_vector.json check, max diff < 1e-4).
+     d. App downloads model OTA from server, runs 30-minute benchmark session.
+     e. CSV automatically uploaded to server/benchmark_results/ at session end.
+
+  5. Collect CSVs from server/benchmark_results/ for analysis.
+
+  Metrics reported per model in the paper:
+    - Mean inference latency (ms) ± std dev (over all inferences in 30-min session)
+    - Battery consumption (mAh/h), with 590 mAh nominal capacity cited
+    - Peak memory usage (KB, totalPrivateDirty)
+    - Mean heart rate during session (BPM), as physiological context
+    - Classification distribution (fall / adl counts, as proxy for accuracy)
+
+
+────────────────────────────────────────────────────────────────────────────────
+13. KNOWN LIMITATIONS AND NOTES FOR REVIEWERS
+────────────────────────────────────────────────────────────────────────────────
+
+  1. RandomForest TFLite is a knowledge-distilled Keras proxy, not a direct
+     conversion. This is a practical constraint of Python 3.12 compatibility
+     (tensorflow-addons has no Python 3.12 release). The on-device latency and
+     memory measurements reflect the proxy (dense) architecture, not tree traversal.
+     The paper must be explicit about this.
+
+  2. LSTM uses unroll=False (dynamic graph) to avoid the ~380 KB model size that
+     would result from statically unrolling 125 timesteps. LiteRT 1.0.1 supports
+     dynamic LSTM via the WHILE op. If unroll=False conversion fails, the training
+     script falls back to unroll=True. The paper must state which was used and
+     report the resulting model size.
+
+  3. The direct DFT O(N²) is used in Kotlin for N=125 to match numpy.fft.rfft.
+     On Cortex-A78, O(125²) = 15,625 multiply-accumulate operations per axis is
+     still negligible (< 50 µs estimated). For production, ARM's Ne10 or CMSIS-DSP
+     libraries would be preferred, especially for larger window sizes.
+
+  4. No NPU or GPU delegate is used. The Exynos W1000 includes a dedicated NPU,
+     but its TFLite delegate is not publicly available for WearOS 5.0 as of
+     the writing of this paper. All inference is CPU-only (2 threads, LiteRT).
+     This is both a limitation and a contribution: it establishes a clean
+     CPU-only baseline on the newest wearable architecture.
+
+  5. Heart rate data requires BODY_SENSORS permission granted at runtime.
+     HR is recorded as context data, not as a benchmark metric.
+
+  6. cleartext HTTP is used for lab communication; this does not affect benchmark
+     measurements and would be replaced with HTTPS in a production system.
+
+  7. The benchmark uses SENSOR_DELAY_FASTEST for sensor registration but samples
+     at 50 Hz via a coroutine delay loop (20 ms tick). The sensor may deliver
+     readings faster than 50 Hz; only the latest value at each 20 ms tick is
+     consumed. This matches the FallTL training rate (200 Hz downsampled to 50 Hz).
+
+  8. Models use dynamic-range quantization only (float32 activations, int8 weights).
+     INT8 full quantization was not applied due to the small dataset size making
+     representative calibration unreliable. This is a future extension.
+
+  9. The FallTL dataset (DOI: https://doi.org/10.5281/zenodo.17552449) uses a
+     subject-based train/test split to prevent window leakage. The dataset covers
+     81 ADL subjects and 26 fall subjects, which is substantially larger than
+     single-lab collections but still limited to controlled lab falls (simulated
+     falls, not real-world incidents). Sensitivity and specificity on real-world
+     falls may differ. The paper should note this generalization limitation.
+
+ 10. On-device accuracy cannot be evaluated directly during the 30-min benchmark
+     session (no ground truth available for continuous sensor stream). The accuracy
+     figures reported in the paper are from the offline test split. The benchmark
+     session measures latency, energy, and memory — not classification accuracy.
+
+
+================================================================================
+END OF DOCUMENT
+================================================================================

@@ -1,0 +1,18 @@
+[
+  {
+    "modelName": "dense_nn",
+    "preprocessMode": "FFT_FEATURES"
+  },
+  {
+    "modelName": "random_forest",
+    "preprocessMode": "FFT_FEATURES"
+  },
+  {
+    "modelName": "mobilenet_1d",
+    "preprocessMode": "FFT_FEATURES"
+  },
+  {
+    "modelName": "lstm",
+    "preprocessMode": "RAW_SEQUENCE"
+  }
+]
