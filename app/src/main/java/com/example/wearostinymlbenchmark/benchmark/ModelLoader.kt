@@ -26,8 +26,9 @@ class ModelLoader(private val context: Context) {
         const val MODEL_FILENAME       = "current_model.tflite"
         const val CONFIG_FILENAME      = "model_config.json"
 
-        // 10.0.2.2 = host machine from Android emulator; change to LAN IP for physical watch
-        const val SERVER_BASE_URL      = "http://10.0.2.2:3000"
+        // 10.0.2.2  = host machine from Android emulator (AVD special alias)
+        // 192.168.x.x = LAN IP for physical Galaxy Watch Ultra on the same Wi-Fi
+        const val SERVER_BASE_URL = "http://192.168.0.127:3000"
     }
 
     private val gson = Gson()
@@ -94,6 +95,39 @@ class ModelLoader(private val context: Context) {
             Log.d(TAG, "downloadModel: $modelName saved (${modelBytes.size} bytes)")
             true
         }.onFailure { Log.e(TAG, "downloadModel exception: ${it.message}") }.getOrDefault(false)
+    }
+
+    /**
+     * Downloads [modelName] and writes it to [targetFile] (instead of the shared
+     * current_model.tflite). Used by [EnergyBenchmarkSession] so each model is
+     * cached under its own name and survives subsequent sweeps without re-downloading.
+     */
+    fun downloadModelToFile(
+        modelName     : String,
+        preprocessMode: String,
+        targetFile    : File,
+        serverBaseUrl : String = SERVER_BASE_URL
+    ): Boolean {
+        val client = OkHttpClient()
+        return runCatching {
+            val modelBytes = client.newCall(
+                Request.Builder().url("$serverBaseUrl/benchmark/model/$modelName").build()
+            ).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.e(TAG, "downloadModelToFile HTTP ${resp.code} for $modelName")
+                    return false
+                }
+                resp.body?.bytes() ?: run {
+                    Log.e(TAG, "downloadModelToFile empty body for $modelName")
+                    return false
+                }
+            }
+            targetFile.parentFile?.mkdirs()
+            targetFile.writeBytes(modelBytes)
+            Log.d(TAG, "downloadModelToFile: $modelName → ${targetFile.name}  (${modelBytes.size} bytes)")
+            true
+        }.onFailure { Log.e(TAG, "downloadModelToFile exception for $modelName: ${it.message}") }
+         .getOrDefault(false)
     }
 
     /**

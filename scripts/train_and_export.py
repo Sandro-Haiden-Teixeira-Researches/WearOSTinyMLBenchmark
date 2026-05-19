@@ -56,6 +56,7 @@ import numpy as np
 import pandas as pd
 import requests
 import tensorflow as tf
+from tensorflow.python.framework.convert_to_constants import convert_variables_to_constants_v2
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, classification_report
 
@@ -176,16 +177,50 @@ def _fft_features(window: np.ndarray) -> np.ndarray:
 
 # ─── TFLite helpers ───────────────────────────────────────────────────────────
 
-def keras_to_tflite(model: tf.keras.Model, filename: str) -> bytes:
-    """Dynamic-range quantisation + export to .tflite; writes to OUTPUT_DIR."""
-    converter = tf.lite.TFLiteConverter.from_keras_model(model)
+def keras_to_tflite(model: tf.keras.Model, filename: str,
+                    static_input_shape: list | None = None) -> bytes:
+    """
+    Dynamic-range quantisation + export to .tflite; writes to OUTPUT_DIR.
+
+    static_input_shape — if provided (e.g. [1, 125, 6]), variables are first frozen
+    via convert_variables_to_constants_v2, then converted with from_concrete_functions.
+    This pins the batch dimension to 1 (required for GPU/NNAPI) AND eliminates all
+    READ_VARIABLE ops by substituting each one with a Const node that embeds the
+    weight value directly in the flatbuffer. Both GPU (Mali-G68) and NNAPI crash
+    with read_variable.cc:67 if any READ_VARIABLE op remains.
+
+    from_keras_model (used when static_input_shape is None) preserves the Keras
+    dynamic batch signature [-1, ...] even when allocate_tensors() resolves it to
+    [1, ...] at runtime — the delegate checks the signature, not the allocated
+    shape, so it refuses. Always pass static_input_shape for on-device inference.
+    """
+    if static_input_shape is not None:
+        # Freeze all tf.Variable → tf.constant BEFORE creating the converter.
+        # from_concrete_functions and from_saved_model can both leave READ_VARIABLE
+        # ops in the flatbuffer; convert_variables_to_constants_v2 eliminates them
+        # by substituting each ReadVariable with a Const node that embeds the value.
+        # This is required for GPU (Mali-G68) and NNAPI, which do not support the
+        # READ_VARIABLE op (read_variable.cc:67 "variable != nullptr was not true").
+        @tf.function(input_signature=[tf.TensorSpec(static_input_shape, tf.float32)])
+        def _serve(x):
+            return model(x, training=False)
+
+        frozen_fn = convert_variables_to_constants_v2(_serve.get_concrete_function())
+        converter = tf.lite.TFLiteConverter.from_concrete_functions(
+            [frozen_fn], model
+        )
+    else:
+        converter = tf.lite.TFLiteConverter.from_keras_model(model)
+
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
     tflite_bytes = converter.convert()
+
     out_path = os.path.join(OUTPUT_DIR, filename)
     with open(out_path, "wb") as f:
         f.write(tflite_bytes)
     kb = len(tflite_bytes) / 1024
-    print(f"  Saved {filename}  ({kb:.1f} KB)")
+    tag = f"static batch=1, {kb:.1f} KB" if static_input_shape else f"{kb:.1f} KB"
+    print(f"  Saved {filename}  ({tag})")
     return tflite_bytes
 
 
@@ -229,7 +264,8 @@ def train_dense_nn(X_tr, y_tr, X_te, y_te):
     model.fit(X_tr, y_tr, epochs=40, batch_size=32, validation_split=0.1, verbose=0)
     _, pre_acc = model.evaluate(X_te, y_te, verbose=0)
     print(f"  Pre-quantisation accuracy  : {pre_acc:.4f}")
-    tflite_bytes = keras_to_tflite(model, "dense_nn.tflite")
+    tflite_bytes = keras_to_tflite(model, "dense_nn.tflite",
+                                   static_input_shape=[1, FFT_FEATURES])
     validate_tflite(tflite_bytes, X_te, y_te)
     return tflite_bytes
 
@@ -264,7 +300,8 @@ def train_random_forest(X_tr, y_tr, X_te, y_te):
     _, proxy_acc = proxy.evaluate(X_te, tf.keras.utils.to_categorical(y_te, 2), verbose=0)
     print(f"  Proxy test accuracy        : {proxy_acc:.4f}")
 
-    tflite_bytes = keras_to_tflite(proxy, "random_forest.tflite")
+    tflite_bytes = keras_to_tflite(proxy, "random_forest.tflite",
+                                   static_input_shape=[1, FFT_FEATURES])
     validate_tflite(tflite_bytes, X_te, y_te)
     return tflite_bytes
 
@@ -288,7 +325,8 @@ def train_lstm(X_raw_tr, y_tr, X_raw_te, y_te):
     print(f"  Pre-quantisation accuracy  : {pre_acc:.4f}")
 
     try:
-        tflite_bytes = keras_to_tflite(model, "lstm.tflite")
+        tflite_bytes = keras_to_tflite(model, "lstm.tflite",
+                                       static_input_shape=[1, WINDOW_SIZE, NUM_AXES])
         validate_tflite(tflite_bytes, X_raw_te, y_te)
         return tflite_bytes
     except Exception as e:
@@ -301,7 +339,8 @@ def train_lstm(X_raw_tr, y_tr, X_raw_te, y_te):
         model2.compile(optimizer="adam",
                        loss="sparse_categorical_crossentropy", metrics=["accuracy"])
         model2.set_weights(model.get_weights())
-        tflite_bytes = keras_to_tflite(model2, "lstm.tflite")
+        tflite_bytes = keras_to_tflite(model2, "lstm.tflite",
+                                       static_input_shape=[1, WINDOW_SIZE, NUM_AXES])
         validate_tflite(tflite_bytes, X_raw_te, y_te)
         return tflite_bytes
 
@@ -321,7 +360,8 @@ def train_mobilenet_1d(X_tr, y_tr, X_te, y_te):
     model.fit(X_tr_3d, y_tr, epochs=40, batch_size=32, validation_split=0.1, verbose=0)
     _, pre_acc = model.evaluate(X_te_3d, y_te, verbose=0)
     print(f"  Pre-quantisation accuracy  : {pre_acc:.4f}")
-    tflite_bytes = keras_to_tflite(model, "mobilenet_1d.tflite")
+    tflite_bytes = keras_to_tflite(model, "mobilenet_1d.tflite",
+                                   static_input_shape=[1, FFT_FEATURES, 1])
     validate_tflite(tflite_bytes, X_te_3d, y_te)
     return tflite_bytes
 

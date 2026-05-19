@@ -3,7 +3,7 @@
 ================================================================================
   Project: On-Device TinyML Inference Benchmarking on Samsung Galaxy Watch Ultra
   Target journal: IEEE Sensors Letters
-  Last updated: 2026-05-11
+  Last updated: 2026-05-15
 ================================================================================
 
 
@@ -122,7 +122,10 @@ The benchmark system consists of three components:
   Split strategy: subject-based (no window leakage between train and test sets)
     Training windows: ADL subjects 1–64 + Fall subjects 1–20
     Test windows    : ADL subjects 65–81 + Fall subjects 21–26
-    Approximate window counts: TBD (depends on available LW files per subject)
+    Window counts (from train_and_export.py output):
+      Training: 3,872 windows — fall: 1,490 | adl: 2,382
+      Test    :   318 windows — fall:    26 | adl:   292
+      Skipped :    35 files (too short or unreadable)
 
   Window parameters:
     Window size : 125 samples @ 50 Hz = 2.5 seconds
@@ -205,8 +208,11 @@ Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor, 50 Hz
   Input shape    : (1, 378)  [FFT_FEATURES]
   Training       : Adam optimizer, sparse_categorical_crossentropy loss
                    40 epochs, batch=32, 10% validation split
-  TFLite size    : TBD
-  Accuracy (test): TBD
+  TFLite size    : 29.6 KB  (post dynamic-range quantization)
+  Accuracy (test): 96.23%  (post-quantization TFLite, subject-based test split)
+    Per-class (test):
+      ADL  — precision 0.9861, recall 0.9726, F1 0.9793  (292 windows)
+      Fall — precision 0.7333, recall 0.8462, F1 0.7857  ( 26 windows)
 
   5.2  Random Forest → TFLite via Knowledge Distillation (random_forest)
   ────────────────────────────────────────────────────────────────────────
@@ -218,9 +224,12 @@ Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor, 50 Hz
                    on RF soft probability outputs (KL-divergence loss); proxy exported
                    to TFLite. Direct ONNX→TFLite conversion (onnx-tf, skl2onnx) is
                    NOT used because tensorflow-addons is unavailable for Python ≥ 3.12.
-  TFLite size    : TBD  (proxy model)
-  RF accuracy    : TBD  (scikit-learn, on raw RF, for paper reporting)
-  Proxy accuracy : TBD  (post-quantization TFLite, should be cited as proxy)
+  TFLite size    : 29.8 KB  (proxy model, post dynamic-range quantization)
+  RF accuracy    : 94.34%  (scikit-learn RandomForestClassifier, test split)
+  Proxy accuracy : 95.91%  (post-quantization TFLite proxy, test split)
+    Per-class (test):
+      ADL  — precision 0.9729, recall 0.9829, F1 0.9779  (292 windows)
+      Fall — precision 0.7826, recall 0.6923, F1 0.7347  ( 26 windows)
 
   NOTE FOR PAPER: The TFLite binary benchmarked on-device is the Keras proxy, not
   the RF itself. Inference latency and memory measurements reflect the proxy
@@ -228,20 +237,26 @@ Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor, 50 Hz
 
   5.3  LSTM (lstm)
   ──────────────────────────────────────
-  Architecture   : Input(125, 6) → LSTM(32, unroll=False) → Dense(2, Softmax)
+  Architecture   : Input(125, 6) → LSTM(32, unroll=True) → Dense(2, Softmax)
   Parameters     : ~5,000 trainable (approx)
   Input shape    : (1, 125, 6)  [RAW_SEQUENCE]
   Training       : Adam optimizer, 40 epochs, batch=32, 10% validation split
-  TFLite size    : TBD
-  Accuracy (test): TBD
+  TFLite size    : 355.9 KB  (post dynamic-range quantization, unroll=True)
+  Accuracy (test): 86.79%  (post-quantization TFLite, subject-based test split)
+    Per-class (test):
+      ADL  — precision 0.9808, recall 0.8733, F1 0.9239  (292 windows)
+      Fall — precision 0.3621, recall 0.8077, F1 0.5000  ( 26 windows)
 
-  IMPORTANT — unroll=False (dynamic LSTM):
-    With WINDOW_SIZE=125, unroll=True would unroll the LSTM 125 times, generating
-    a ~380 KB TFLite model (impractical for wearable deployment). LiteRT 1.0.1
-    supports dynamic LSTM (unroll=False) via the WHILE op without requiring the
-    Flex/Select delegate. The training script attempts unroll=False first and
-    falls back to unroll=True only if TFLite conversion fails. The paper should
-    report the final unroll mode used and resulting model size.
+  IMPORTANT — unroll=True used in final export:
+    The training script first attempted unroll=False (dynamic LSTM via WHILE op).
+    TFLite conversion failed with: 'tf.TensorListReserve' op requires element_shape
+    to be static. The script automatically retried with unroll=True, which fully
+    unrolls the 125 timesteps into a static graph. This is why the model is larger
+    (355.9 KB vs. a hypothetical ~15 KB for unroll=False). The paper must state that
+    the LSTM is statically unrolled across 125 timesteps and report the resulting size.
+    NNAPI delegate: NNAPI does not support models with dynamic-sized tensors (WHILE
+    op). With unroll=True the model is static, so NNAPI may be available; verify in
+    the energy sweep results.
 
   5.4  MobileNet-style 1D CNN (mobilenet_1d)
   ────────────────────────────────────────────
@@ -249,8 +264,11 @@ Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor, 50 Hz
                    → PointwiseConv1D(64) → GlobalAvgPool → Dense(2, Softmax)
   Input shape    : (1, 378, 1)  [FFT_FEATURES reshaped as 1-D signal]
   Training       : Adam optimizer, 40 epochs, batch=32, 10% validation split
-  TFLite size    : TBD
-  Accuracy (test): TBD
+  TFLite size    : 4.8 KB  (post dynamic-range quantization — smallest model)
+  Accuracy (test): 92.45%  (post-quantization TFLite, subject-based test split)
+    Per-class (test):
+      ADL  — precision 0.9408, recall 0.9795, F1 0.9597  (292 windows)
+      Fall — precision 0.5714, recall 0.3077, F1 0.4000  ( 26 windows)
 
 
 ────────────────────────────────────────────────────────────────────────────────
@@ -284,7 +302,141 @@ Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor, 50 Hz
 
 
 ────────────────────────────────────────────────────────────────────────────────
-7. ON-DEVICE BENCHMARK METRICS
+7. ENERGY BENCHMARK — HARDWARE DELEGATES AND METHODOLOGY
+────────────────────────────────────────────────────────────────────────────────
+
+  7.1  Overview
+  ──────────────
+  EnergyBenchmarkSession runs a full sweep: 4 models × 4 hardware delegates = 16
+  combinations. For each combination it executes:
+    1. IDLE baseline  (60 s production / 3 s TEST_MODE)
+       Purpose: establish P_idle and allow thermal steady-state.
+    2. Warm-up        (50 inferences production / 2 TEST_MODE — results discarded)
+       Purpose: warm JIT caches and fill CPU/GPU pipeline.
+    3. Measured phase (500 inferences production / time-bounded 20 s TEST_MODE)
+       Purpose: collect latency + current samples for statistics.
+
+  Each completed combination emits one EnergyRecord, persisted to CSV and
+  published to MQTT topic "benchmark" (see section 7.4).
+
+  TEST_MODE flag (EnergyBenchmarkSession.TEST_MODE):
+    true  → ~23 s per combination (for validation runs; not used in paper)
+    false → ~30 min per combination (production; used for paper results)
+
+  7.2  Hardware delegates (HardwareDelegate enum)
+  ─────────────────────────────────────────────────
+  Four delegate targets are benchmarked, reflecting the physical compute units
+  available on the Exynos W1000:
+
+  ┌──────────────┬────────────┬──────────────────────────────────────────────────┐
+  │ Label        │ Threads    │ Description                                      │
+  ├──────────────┼────────────┼──────────────────────────────────────────────────┤
+  │ CPU-A55      │ 4          │ TFLite CpuBackendContext, THREAD_PRIORITY_        │
+  │              │            │ BACKGROUND — pins execution to efficiency cores   │
+  │ CPU-A78      │ 1          │ TFLite CpuBackendContext, THREAD_PRIORITY_        │
+  │              │            │ URGENT_AUDIO — favours performance core           │
+  │ GPU-Mali     │ 1          │ GpuDelegate (com.google.ai.edge.litert:           │
+  │              │            │ litert-gpu:1.0.1), loaded via reflection.         │
+  │              │            │ Falls back to CPU if Mali-G68 is unavailable.     │
+  │ NNAPI-NPU    │ 1          │ NnApiDelegate (built into LiteRT), loaded via     │
+  │              │            │ reflection. Falls back to CPU if NNAPI is         │
+  │              │            │ not supported by the SoC firmware.                │
+  └──────────────┴────────────┴──────────────────────────────────────────────────┘
+
+  Thread affinity:
+    Android's Process.setThreadPriority() biases the scheduler, not hardcores to
+    a specific core. On the Exynos W1000 asymmetric scheduler, THREAD_PRIORITY_
+    BACKGROUND causes the kernel to prefer A55 little cores; THREAD_PRIORITY_
+    URGENT_AUDIO prefers A78 big cores. This is the closest approximation to
+    per-core isolation available without root / perf_event_open.
+
+  Delegate loading strategy (DelegateRunner):
+    GPU and NNAPI delegates are loaded with Class.forName() wrapped in
+    runCatching. If the class is absent or instantiation fails (e.g., GPU
+    driver unavailable), DelegateRunner returns RunnerResult(available=false)
+    and the combination is recorded with status NOT_AVAILABLE rather than
+    crashing the sweep.
+
+  7.3  Energy computation — E = P × t
+  ──────────────────────────────────────
+  Methodology: AIEnergy framework (DOI: 10.52953/VWLS9762).
+
+    Current source : BatteryManager.BATTERY_PROPERTY_CURRENT_NOW
+                     Sampled every 500 ms during baseline and measured phases.
+    Voltage        : 3.85 V (nominal Li-ion, constant in EnergyRecord.VOLTAGE_V)
+
+    P_net (W)      = (I_inference − I_baseline) [µA] × 1 × 10⁻⁶ × 3.85
+
+    E_per_inf (mJ) = P_net × (mean_latency_s) × 1000
+
+  Statistical estimators — Welford's online algorithm:
+    To avoid O(N) memory allocation for N inferences (which caused OutOfMemory
+    on the WearOS heap at N ≈ 10,000+), mean and variance are computed with
+    Welford's single-pass method:
+
+      For each new latency x_n:
+        count   ← count + 1
+        delta   ← x_n − mean
+        mean    ← mean + delta / count
+        delta2  ← x_n − mean          (updated mean)
+        M2      ← M2 + delta × delta2
+
+      Sample variance: s² = M2 / (count − 1)
+      Std dev: s = √s²
+
+    This is numerically stable for large N and uses O(1) auxiliary memory
+    regardless of inference count. Implementation: EnergyBenchmarkSession.kt,
+    runSingleConfiguration(), "Welford update" comment block.
+
+  batterystats cross-validation:
+    timestampStartMs / timestampEndMs in the CSV match the epoch-ms timestamps
+    used by Android's battery historian:
+      adb shell dumpsys batterystats --charged
+    This allows offline energy cross-validation against the OS-level power model.
+
+  7.4  MQTT post-sweep telemetry (offline-first design)
+  ───────────────────────────────────────────────────────
+  The energy sweep runs FULLY OFFLINE — no network I/O during inference or current
+  measurement. This is essential for measurement validity: Wi-Fi radio activity
+  on the Exynos W1000 contributes measurable additional current draw that would
+  artificially inflate energyPerInfMilliJ if Wi-Fi were active during the sweep.
+
+  Offline-first flow:
+    1. EnergyBenchmarkSession.run() executes all 16 combinations, holds only a
+       PARTIAL_WAKE_LOCK (CPU). No network, no Wi-Fi lock.
+    2. Results are persisted to: filesDir/energy_benchmark_<epoch>.csv
+    3. After the sweep completes, the app shows a "📤 Send MQTT" button.
+    4. On button press, the latest CSV is parsed (EnergyRecord.fromCsvRow),
+       and all records are sent as a single sweep_summary message to MQTT.
+
+  Broker : wss://machine.debugon.xyz:9002  (WebSocket + TLS)
+  Topic  : benchmark
+  QoS    : 1 (at-least-once)
+  Client : Eclipse Paho mqttv3:1.2.5
+
+  Sweep summary payload (MqttPublisher.publishSummary):
+    {
+      "type": "sweep_summary",
+      "ts": <epoch_ms>,
+      "testMode": <bool>,
+      "totalRecords": <N>,
+      "records": [ <EnergyRecord.toJson()>, ... ]
+    }
+
+  Per-record fields (EnergyRecord.toJson()):
+    device, soc, modelName, delegate, status, inferenceCount,
+    meanLatencyMs, stdLatencyMs,
+    baselineCurrentUa, inferenceCurrentUa, netCurrentUa,
+    energyPerInfMilliJ, consumedMah,
+    timestampStartMs, timestampEndMs
+
+  A hello-world smoke-test message is also published at app startup (MainActivity.onCreate):
+    {"type":"hello","device":"GalaxyWatchUltra","ts":<epoch>}
+  This confirms end-to-end MQTT connectivity is available before running the sweep.
+
+
+────────────────────────────────────────────────────────────────────────────────
+8. ON-DEVICE BENCHMARK METRICS (continuous single-model session)
 ────────────────────────────────────────────────────────────────────────────────
 
 The following metrics are recorded per inference and written to a CSV file:
@@ -318,7 +470,7 @@ The following metrics are recorded per inference and written to a CSV file:
 
 
 ────────────────────────────────────────────────────────────────────────────────
-8. SENSOR DATA ACQUISITION
+9. SENSOR DATA ACQUISITION
 ────────────────────────────────────────────────────────────────────────────────
 
   API        : android.hardware.SensorManager
@@ -350,30 +502,34 @@ The following metrics are recorded per inference and written to a CSV file:
 
 
 ────────────────────────────────────────────────────────────────────────────────
-9. KEY ANDROID / WEAROS API DECISIONS
+10. KEY ANDROID / WEAROS API DECISIONS
 ────────────────────────────────────────────────────────────────────────────────
 
-  9.1  WearOS 5 / Android 14 (API 34) compatibility
+  10.1  WearOS 5 / Android 14 (API 34) compatibility
     The app declares minSdk = 30. Galaxy Watch Ultra runs API 34 and is fully
     covered. No behavior changes in API 31–34 affect the benchmark logic.
     The HIGH_SAMPLING_RATE_SENSORS permission (required since API 31) is declared.
 
-  9.2  Cleartext HTTP
+  10.2  Cleartext HTTP
     android:usesCleartextTraffic="true" is set in the application manifest.
     The benchmark server communicates over HTTP (not HTTPS) on the local Wi-Fi
     network. Android blocks cleartext traffic by default since API 28; this flag
     permits it. Acceptable for a controlled lab/research environment.
 
-  9.3  Permissions declared in AndroidManifest.xml
-    INTERNET                    — Wi-Fi model download and log upload
+  10.3  Permissions declared in AndroidManifest.xml
+    INTERNET                    — model OTA download + post-sweep MQTT upload
     ACCESS_NETWORK_STATE        — network availability check
-    WAKE_LOCK                   — PARTIAL_WAKE_LOCK during 30-min session
+    WAKE_LOCK                   — PARTIAL_WAKE_LOCK during benchmark session
     BODY_SENSORS                — heart rate access
     HIGH_SAMPLING_RATE_SENSORS  — SENSOR_DELAY_FASTEST (> 200 Hz, API 31+)
     FOREGROUND_SERVICE          — long-running benchmark service
     FOREGROUND_SERVICE_HEALTH   — health-related foreground service (WearOS)
+    Note: CHANGE_WIFI_STATE / ACCESS_WIFI_STATE were considered for WifiLock
+    but removed — WifiLock during the energy sweep would have contaminated the
+    energy measurements by keeping the Wi-Fi radio active. The current design
+    uses no WifiLock; the sweep runs offline, and MQTT is sent after completion.
 
-  9.4  Samsung Health Data SDK (AAR) and Gradle
+  10.4  Samsung Health Data SDK (AAR) and Gradle
     The Samsung AAR is stored locally at samsung-sdk/libs/.
     Because the project uses PREFER_SETTINGS repository mode (settings.gradle.kts),
     the flatDir repository MUST be declared in dependencyResolutionManagement in
@@ -381,7 +537,7 @@ The following metrics are recorded per inference and written to a CSV file:
       "Build was configured to prefer settings repositories over project repositories
        but repository 'flatDir' was added by build file 'app/build.gradle.kts'"
 
-  9.5  Circular buffer for sliding window
+  10.5  Circular buffer for sliding window
     The Preprocessor maintains a 125×6 circular buffer. writeIndex points to the
     oldest position (next write location). Linearization:
       orderedSample[i] = buffer[(writeIndex + i) % WINDOW_SIZE]
@@ -390,42 +546,51 @@ The following metrics are recorded per inference and written to a CSV file:
 
 
 ────────────────────────────────────────────────────────────────────────────────
-10. MODEL SUMMARY TABLE (for paper)
+11. MODEL SUMMARY TABLE (for paper)
 ────────────────────────────────────────────────────────────────────────────────
 
-  ┌──────────────────┬──────────────┬──────────────┬─────────┬──────────┐
-  │ Model            │ Input shape  │ Preprocess   │ Size    │ Acc (%)  │
-  ├──────────────────┼──────────────┼──────────────┼─────────┼──────────┤
-  │ dense_nn         │ (1, 378)     │ FFT_FEATURES │ TBD     │ TBD      │
-  │ random_forest*   │ (1, 378)     │ FFT_FEATURES │ TBD     │ TBD      │
-  │ lstm             │ (1, 125, 6)  │ RAW_SEQUENCE │ TBD     │ TBD      │
-  │ mobilenet_1d     │ (1, 378, 1)  │ FFT_FEATURES │ TBD     │ TBD      │
-  └──────────────────┴──────────────┴──────────────┴─────────┴──────────┘
+  ┌──────────────────┬──────────────┬──────────────┬──────────┬──────────┐
+  │ Model            │ Input shape  │ Preprocess   │ Size     │ Acc (%)  │
+  ├──────────────────┼──────────────┼──────────────┼──────────┼──────────┤
+  │ dense_nn         │ (1, 378)     │ FFT_FEATURES │ 29.6 KB  │ 96.23%   │
+  │ random_forest*   │ (1, 378)     │ FFT_FEATURES │ 29.8 KB  │ 95.91%†  │
+  │ lstm             │ (1, 125, 6)  │ RAW_SEQUENCE │ 355.9 KB │ 86.79%   │
+  │ mobilenet_1d     │ (1, 378, 1)  │ FFT_FEATURES │  4.8 KB  │ 92.45%   │
+  └──────────────────┴──────────────┴──────────────┴──────────┴──────────┘
   * random_forest TFLite is a Keras proxy model (knowledge distillation).
-    RF original and proxy accuracies to be reported separately.
-    Sizes are post dynamic-range-quantization .tflite binaries.
-    Accuracy evaluated on subject-based test split (subjects 65+ ADL, 21+ Fall).
-    Dataset: FallTL, LW sensor, 50 Hz, 125-sample windows.
-    Accuracy values TBD — run train_and_export.py against ~/Downloads/FallTL.
+    RF original accuracy = 94.34%; proxy TFLite accuracy = 95.91%.
+    Both must be reported separately in the paper.
+  † proxy accuracy; RF original = 94.34%
+  Sizes are post dynamic-range-quantization .tflite binaries.
+  Accuracy evaluated on subject-based test split (subjects 65+ ADL, 21+ Fall).
+  Dataset: FallTL (DOI: https://doi.org/10.5281/zenodo.17552449), LW sensor,
+    50 Hz, 125-sample windows, 318 test windows (26 fall, 292 ADL).
+  LSTM note: unroll=True (static 125-step unroll); unroll=False conversion
+    failed due to TensorListReserve static-shape constraint in LiteRT 1.0.1.
 
-  Inference benchmarks (TO BE FILLED after physical device runs):
-  ┌──────────────────┬──────────────┬────────────┬──────────┬──────────────┐
-  │ Model            │ Latency (ms) │ Mem. (KB)  │ mAh/h   │ Device       │
-  ├──────────────────┼──────────────┼────────────┼──────────┼──────────────┤
-  │ dense_nn         │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
-  │ random_forest    │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
-  │ lstm             │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
-  │ mobilenet_1d     │ TBD ± TBD    │ TBD        │ TBD      │ Watch Ultra  │
-  └──────────────────┴──────────────┴────────────┴──────────┴──────────────┘
+  Energy benchmark results (TO BE FILLED — run EnergyBenchmarkSession with TEST_MODE=false):
+  Each cell = mean latency (ms) ± std | energy per inference (mJ)
+  ┌──────────────────┬──────────────────┬──────────────────┬──────────────────┬──────────────────┐
+  │ Model            │ CPU-A55          │ CPU-A78          │ GPU-Mali         │ NNAPI-NPU        │
+  ├──────────────────┼──────────────────┼──────────────────┼──────────────────┼──────────────────┤
+  │ dense_nn         │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │
+  │ random_forest    │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │
+  │ lstm             │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │
+  │ mobilenet_1d     │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │ TBD ms | TBD mJ  │
+  └──────────────────┴──────────────────┴──────────────────┴──────────────────┴──────────────────┘
+  Note: GPU-Mali and NNAPI-NPU cells show NOT_AVAILABLE if delegate is unsupported on firmware.
+  Energy formula: E = P_net × t, P_net = (I_inf − I_baseline) × 1e-6 × 3.85 V (section 7.3).
 
 
 ────────────────────────────────────────────────────────────────────────────────
-11. SOFTWARE DEPENDENCIES
+12. SOFTWARE DEPENDENCIES
 ────────────────────────────────────────────────────────────────────────────────
 
   WearOS App (app/build.gradle.kts):
     com.google.ai.edge.litert:litert:1.0.1            — TFLite runtime (LiteRT)
     com.google.ai.edge.litert:litert-support:1.0.1    — LiteRT support library
+    com.google.ai.edge.litert:litert-gpu:1.0.1         — GPU delegate native .so (Mali-G68)
+    com.google.ai.edge.litert:litert-gpu-api:1.0.1    — GPU delegate Java API (GpuDelegateFactory)
     com.squareup.okhttp3:okhttp:4.12.0                — HTTP client
     com.google.code.gson:gson:2.10.1                  — JSON serialization
     org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3
@@ -433,6 +598,9 @@ The following metrics are recorded per inference and written to a CSV file:
     org.apache.commons:commons-math3:3.6.1            — (included; not used for FFT)
     androidx.health:health-services-client:1.1.0-alpha02
     samsung-health-data-api-1.1.0.aar                 — local AAR
+    org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5 — MQTT over WSS
+      Repository: https://repo.eclipse.org/content/repositories/paho-releases/
+      (declared in settings.gradle.kts — required due to PREFER_SETTINGS mode)
 
   Python training (scripts/requirements.txt):
     tensorflow >= 2.14.0  (tested: 2.21.0)
@@ -450,7 +618,7 @@ The following metrics are recorded per inference and written to a CSV file:
 
 
 ────────────────────────────────────────────────────────────────────────────────
-12. BENCHMARK PROCEDURE (for Methods section)
+13. BENCHMARK PROCEDURE (for Methods section)
 ────────────────────────────────────────────────────────────────────────────────
 
   1. Run train_and_export.py to train all 4 models and upload to server:
@@ -489,7 +657,7 @@ The following metrics are recorded per inference and written to a CSV file:
 
 
 ────────────────────────────────────────────────────────────────────────────────
-13. KNOWN LIMITATIONS AND NOTES FOR REVIEWERS
+14. KNOWN LIMITATIONS AND NOTES FOR REVIEWERS
 ────────────────────────────────────────────────────────────────────────────────
 
   1. RandomForest TFLite is a knowledge-distilled Keras proxy, not a direct
@@ -498,22 +666,25 @@ The following metrics are recorded per inference and written to a CSV file:
      memory measurements reflect the proxy (dense) architecture, not tree traversal.
      The paper must be explicit about this.
 
-  2. LSTM uses unroll=False (dynamic graph) to avoid the ~380 KB model size that
-     would result from statically unrolling 125 timesteps. LiteRT 1.0.1 supports
-     dynamic LSTM via the WHILE op. If unroll=False conversion fails, the training
-     script falls back to unroll=True. The paper must state which was used and
-     report the resulting model size.
+  2. LSTM export used unroll=True (static graph, 125-step unroll) because the
+     initial unroll=False attempt failed: LiteRT 1.0.1 does not support
+     TensorListReserve with dynamic element_shape (raised during WHILE-op lowering).
+     The training script fell back automatically to unroll=True, producing a
+     355.9 KB model. The paper must state this and report the size. NNAPI may now
+     be available for LSTM (no WHILE op in the static graph) — verify in energy results.
 
   3. The direct DFT O(N²) is used in Kotlin for N=125 to match numpy.fft.rfft.
      On Cortex-A78, O(125²) = 15,625 multiply-accumulate operations per axis is
      still negligible (< 50 µs estimated). For production, ARM's Ne10 or CMSIS-DSP
      libraries would be preferred, especially for larger window sizes.
 
-  4. No NPU or GPU delegate is used. The Exynos W1000 includes a dedicated NPU,
-     but its TFLite delegate is not publicly available for WearOS 5.0 as of
-     the writing of this paper. All inference is CPU-only (2 threads, LiteRT).
-     This is both a limitation and a contribution: it establishes a clean
-     CPU-only baseline on the newest wearable architecture.
+  4. GPU and NNAPI/NPU delegates are attempted via reflection (DelegateRunner).
+     If the Mali-G68 GPU delegate or NNAPI delegate is unsupported by the
+     WearOS 5.0 firmware, the combination is recorded as NOT_AVAILABLE in the
+     CSV/MQTT output and the sweep continues. The CPU-A55 and CPU-A78 results
+     are always available and form the primary contribution; GPU and NPU results
+     are reported where available. The paper must state explicitly which delegate
+     targets produced valid measurements on the physical device.
 
   5. Heart rate data requires BODY_SENSORS permission granted at runtime.
      HR is recorded as context data, not as a benchmark metric.
@@ -541,6 +712,29 @@ The following metrics are recorded per inference and written to a CSV file:
      session (no ground truth available for continuous sensor stream). The accuracy
      figures reported in the paper are from the offline test split. The benchmark
      session measures latency, energy, and memory — not classification accuracy.
+
+ 11. Welford's online algorithm is mandatory for the energy sweep on WearOS.
+     Storing all inference latencies in a MutableList<Long> over a 20-second
+     (TEST_MODE) or ~5-minute (production, 500 inferences) measurement window
+     caused java.lang.OutOfMemoryError on the Galaxy Watch Ultra (heap limit
+     ~200 MB) during preliminary validation runs. Welford's method computes
+     running mean and variance with O(1) auxiliary memory, irrespective of N.
+     Implementation: EnergyBenchmarkSession.kt, runSingleConfiguration().
+
+ 12. The energy sweep runs with Wi-Fi completely idle (no network activity, no
+     WifiLock). If Wi-Fi were active during measurement, the radio's idle-receive
+     current (~5–15 mA on typical Wi-Fi SoCs) would contaminate inferenceCurrentUa
+     and produce artificially inflated energyPerInfMilliJ values. The offline-first
+     design (sweep → CSV → "📤 Send MQTT" button) eliminates this confound.
+     MQTT is dispatched post-hoc as a convenience channel for data collection;
+     it plays no role in the energy measurements themselves.
+
+ 13. The "📤 Send MQTT" button (MainActivity.COMPLETE state) reads the most recent
+     energy_benchmark_*.csv from filesDir, parses it via EnergyRecord.fromCsvRow(),
+     and publishes a single sweep_summary JSON. This requires Wi-Fi connectivity
+     after the sweep ends. If the broker is unreachable, the CSV on-device is the
+     primary data record and can be pulled via ADB:
+       adb pull /data/data/com.example.wearostinymlbenchmark/files/ ./results/
 
 
 ================================================================================

@@ -5,8 +5,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- CPU stays active with display off during 30-min benchmark -->
+    <!-- CPU stays active with display off during benchmark -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Haptic feedback at sweep completion -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Post a notification when the sweep finishes (runtime grant required on API 33+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Heart rate via Wear Health Services MeasureClient -->
     <uses-permission android:name="android.permission.BODY_SENSORS" />

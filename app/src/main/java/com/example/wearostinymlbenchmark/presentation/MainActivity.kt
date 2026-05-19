@@ -1,13 +1,27 @@
 package com.example.wearostinymlbenchmark.presentation
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,31 +34,50 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.items
-import androidx.compose.ui.graphics.Color
 import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.tooling.preview.devices.WearDevices
 import com.example.wearostinymlbenchmark.benchmark.BenchmarkManager
+import com.example.wearostinymlbenchmark.benchmark.EnergyBenchmarkSession
+import com.example.wearostinymlbenchmark.benchmark.EnergyRecord
 import com.example.wearostinymlbenchmark.benchmark.HeartRateMonitor
 import com.example.wearostinymlbenchmark.benchmark.ModelConfig
 import com.example.wearostinymlbenchmark.benchmark.ModelLoader
-import com.example.wearostinymlbenchmark.benchmark.PreprocessorValidator
+import com.example.wearostinymlbenchmark.benchmark.MqttPublisher
+import com.example.wearostinymlbenchmark.benchmark.SpeechAnnouncer
 import com.example.wearostinymlbenchmark.presentation.theme.WearOSTinyMLBenchmarkTheme
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.coroutines.resume
+
+// ── Constants ────────────────────────────────────────────────────────────────
+
+private const val NOTIF_CHANNEL_ID = "benchmark_complete"
+private const val NOTIF_ID         = 1001
+
+/** Ordered list of models that the energy sweep will benchmark. */
+private val BENCHMARK_MODELS = listOf(
+    ModelConfig("dense_nn",      "FFT_FEATURES"),
+    ModelConfig("random_forest", "FFT_FEATURES"),
+    ModelConfig("mobilenet_1d",  "FFT_FEATURES"),
+    ModelConfig("lstm",          "RAW_SEQUENCE")
+)
+
+// ── Activity ─────────────────────────────────────────────────────────────────
 
 class MainActivity : ComponentActivity() {
 
@@ -55,6 +88,20 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         setTheme(android.R.style.Theme_DeviceDefault)
+
+        // Keep screen on while models are being verified / downloaded at startup.
+        // Cleared later when the user presses "Iniciar".
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // Create notification channel (no-op if already created)
+        createBenchmarkNotificationChannel()
+
+        // Request POST_NOTIFICATIONS at runtime (Android 13 / API 33+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
 
         heartRateMonitor = HeartRateMonitor(this)
         benchmarkManager = BenchmarkManager(
@@ -72,215 +119,334 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         benchmarkManager.stop()
     }
+
+    private fun createBenchmarkNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIF_CHANNEL_ID,
+                "Benchmark",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifica quando o energy benchmark termina"
+                enableVibration(false) // vibração controlada manualmente — evita dupla buzina
+            }
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(channel)
+        }
+    }
 }
 
-private enum class AppState { LOADING, SELECTING, DOWNLOADING, VALIDATING, RUNNING, COMPLETE, ERROR }
+// ── App states ───────────────────────────────────────────────────────────────
+
+private enum class AppState {
+    DOWNLOADING_ALL,    // verificando cache / baixando os 4 modelos ao iniciar
+    READY,              // modelos prontos — aguardando toque em "Iniciar"
+    WAITING_SCREEN_OFF, // aguardando a tela apagar antes de medir
+    ENERGY_RUNNING,     // sweep a correr (tela apagada, PARTIAL_WAKE_LOCK ativo)
+    COMPLETE,           // sweep concluído — pode enviar via MQTT
+    SENDING_MQTT,       // a transmitir sweep_summary para o broker
+    ERROR               // falha no download — botão retry
+}
+
+// ── Composable ───────────────────────────────────────────────────────────────
 
 @Composable
 fun BenchmarkApp(
-    context: Context,
+    context         : Context,
     benchmarkManager: BenchmarkManager
 ) {
-    val scope      = rememberCoroutineScope()
+    val scope       = rememberCoroutineScope()
     val modelLoader = remember { ModelLoader(context) }
 
-    var appState       by remember { mutableStateOf(AppState.LOADING) }
-    var statusText     by remember { mutableStateOf("Connecting…") }
-    var modelList      by remember { mutableStateOf<List<ModelConfig>>(emptyList()) }
-    var activeModel    by remember { mutableStateOf<ModelConfig?>(null) }
-    var elapsedMs      by remember { mutableStateOf(0L) }
-    var inferenceCount by remember { mutableStateOf(0) }
-    val totalMs = BenchmarkManager.BENCHMARK_DURATION_MS
+    var appState       by remember { mutableStateOf(AppState.DOWNLOADING_ALL) }
+    var statusText     by remember { mutableStateOf("") }
+    var downloadStep   by remember { mutableStateOf(0) }   // quantos modelos já prontos (0..4)
+    var downloadLabel  by remember { mutableStateOf("") }  // nome atual sendo verificado/baixado
+    var energyStep     by remember { mutableStateOf("") }
+    var energyProgress by remember { mutableStateOf(0f) }
+    var retryCount     by remember { mutableStateOf(0) }   // incrementado para re-disparar LaunchedEffect
 
-    benchmarkManager.onStatusUpdate = { msg ->
-        scope.launch(Dispatchers.Main) { statusText = msg }
-    }
-    benchmarkManager.onComplete = { msg ->
-        scope.launch(Dispatchers.Main) {
-            statusText = msg
-            appState   = AppState.COMPLETE
+    // ── Download inicial (re-executa em retry) ────────────────────────────
+    LaunchedEffect(retryCount) {
+        appState      = AppState.DOWNLOADING_ALL
+        downloadStep  = 0
+        downloadLabel = ""
+
+        BENCHMARK_MODELS.forEachIndexed { idx, model ->
+            val file = File(context.filesDir, "${model.modelName}.tflite")
+
+            if (file.exists() && file.length() > 1024L) {
+                // Já em cache — verifica instantaneamente
+                downloadLabel = "✓ ${model.modelName}"
+            } else {
+                // Precisa de descarregar
+                downloadLabel = "↓ ${model.modelName}…"
+                val ok = withContext(Dispatchers.IO) {
+                    modelLoader.downloadModelToFile(
+                        model.modelName, model.preprocessMode, file
+                    )
+                }
+                if (!ok) {
+                    statusText = "Falha ao baixar ${model.modelName}.\nVerifique o servidor."
+                    appState   = AppState.ERROR
+                    return@LaunchedEffect
+                }
+            }
+            downloadStep = idx + 1
         }
-    }
-    benchmarkManager.onProgress = { elapsed, _, count ->
-        scope.launch(Dispatchers.Main) {
-            elapsedMs      = elapsed
-            inferenceCount = count
-        }
+
+        // FLAG_KEEP_SCREEN_ON mantido — utilizador precisa ver o ecrã para tocar "Iniciar"
+        appState = AppState.READY
     }
 
-    // Fetch model list on first composition
-    LaunchedEffect(Unit) {
-        val models = withContext(Dispatchers.IO) { modelLoader.fetchModelList() }
-        if (models.isEmpty()) {
-            statusText = "No models on server"
-            appState   = AppState.ERROR
-        } else {
-            modelList = models
-            appState  = AppState.SELECTING
-        }
-    }
-
+    // ── UI ────────────────────────────────────────────────────────────────
     WearOSTinyMLBenchmarkTheme {
         Box(
-            modifier           = Modifier.fillMaxSize().background(MaterialTheme.colors.background),
-            contentAlignment   = Alignment.Center
+            modifier         = Modifier.fillMaxSize().background(MaterialTheme.colors.background),
+            contentAlignment = Alignment.Center
         ) {
             when (appState) {
 
-                AppState.LOADING -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Text("Loading…", fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                // ── Verificando / baixando modelos ────────────────────────
+                AppState.DOWNLOADING_ALL -> {
+                    Column(
+                        modifier            = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            progress    = downloadStep.toFloat() / BENCHMARK_MODELS.size,
+                            strokeWidth = 4.dp
+                        )
+                        Text(
+                            text      = downloadLabel.ifEmpty { "Verificando modelos…" },
+                            fontSize  = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text      = "${downloadStep} / ${BENCHMARK_MODELS.size}",
+                            fontSize  = 9.sp,
+                            color     = Color.Gray,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
-                AppState.SELECTING -> {
-                    ScalingLazyColumn(
-                        modifier            = Modifier.fillMaxSize(),
-                        contentPadding      = PaddingValues(vertical = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                // ── Modelos prontos — aguarda início ──────────────────────
+                AppState.READY -> {
+                    val hasPreviousResult = remember {
+                        context.filesDir
+                            .listFiles { f -> f.name.startsWith("energy_benchmark_") && f.name.endsWith(".csv") }
+                            ?.isNotEmpty() == true
+                    }
+
+                    Column(
+                        modifier            = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        item {
-                            Text(
-                                text      = "Select model",
-                                fontSize  = 12.sp,
-                                textAlign = TextAlign.Center,
-                                modifier  = Modifier.fillMaxWidth().padding(bottom = 4.dp)
-                            )
-                        }
-                        items(modelList) { model ->
-                            Chip(
-                                modifier = Modifier.fillMaxWidth(),
-                                label    = { Text(model.modelName, fontSize = 12.sp) },
-                                secondaryLabel = {
-                                    Text(model.preprocessMode, fontSize = 9.sp)
-                                },
-                                colors   = ChipDefaults.primaryChipColors(),
-                                onClick  = {
-                                    activeModel = model
-                                    statusText  = "Downloading ${model.modelName}…"
-                                    appState    = AppState.DOWNLOADING
-                                    scope.launch {
-                                        val ok = withContext(Dispatchers.IO) {
-                                            modelLoader.downloadModel(model.modelName, model.preprocessMode)
-                                        }
-                                        if (!ok) {
-                                            statusText = "Download failed"
-                                            appState   = AppState.ERROR
-                                            return@launch
-                                        }
-                                        statusText = "Validating…"
-                                        appState   = AppState.VALIDATING
-                                        val result = withContext(Dispatchers.IO) {
-                                            PreprocessorValidator(context).downloadAndValidate()
-                                        }
-                                        statusText = result.message
-                                        if (result.passed) {
-                                            appState = AppState.RUNNING
-                                            benchmarkManager.start()
-                                        } else {
-                                            appState = AppState.ERROR
-                                        }
+                        Text(
+                            text      = "✓ Modelos prontos",
+                            fontSize  = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text      = "A tela irá desligar.\nO benchmark corre\nem segundo plano.\nVibra ao terminar.",
+                            fontSize  = 9.sp,
+                            color     = Color.Gray,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                        Button(onClick = {
+                            // Remove keep-screen-on → o sistema vai apagar a tela pelo timeout
+                            (context as? ComponentActivity)?.window
+                                ?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+                            appState = AppState.WAITING_SCREEN_OFF
+
+                            scope.launch {
+                                // Bloqueia aqui até ACTION_SCREEN_OFF
+                                awaitScreenOff(context)
+
+                                // Adquire wake lock imediatamente após screen-off:
+                                // sem ele o CPU pode suspender antes de conseguirmos vibrar.
+                                // A EnergyBenchmarkSession adquire o seu próprio wake lock
+                                // de longa duração dentro de run(); este é só para o arranque.
+                                val pm = context.getSystemService(Context.POWER_SERVICE)
+                                        as PowerManager
+                                val startWl = pm.newWakeLock(
+                                    PowerManager.PARTIAL_WAKE_LOCK,
+                                    "WearOSTinyML::BenchmarkStart"
+                                ).apply { acquire(10_000L) }  // 10 s de segurança
+
+                                // 2 pulsos curtos — "a medir agora"
+                                vibrateStart(context)
+
+                                // Arranca o benchmark
+                                energyStep     = "Iniciando…"
+                                energyProgress = 0f
+                                appState       = AppState.ENERGY_RUNNING
+
+                                val session  = EnergyBenchmarkSession(context)
+                                val announcer = SpeechAnnouncer(context)
+                                session.announcer  = announcer
+                                session.onProgress = { step, total, desc ->
+                                    scope.launch(Dispatchers.Main) {
+                                        energyStep     = desc
+                                        energyProgress = if (step >= 0 && total > 0)
+                                            step.toFloat() / total else energyProgress
                                     }
                                 }
-                            )
+                                // session.run() adquire o seu próprio PARTIAL_WAKE_LOCK de 4h;
+                                // libertar o de arranque logo que o de sessão estiver activo.
+                                val csvFile = try {
+                                    withContext(Dispatchers.IO) {
+                                        if (startWl.isHeld) startWl.release()
+                                        session.run()
+                                    }
+                                } finally {
+                                    announcer.shutdown()
+                                }
+                                notifySweepComplete(context, csvFile.name)
+                                statusText = "Concluído →\n${csvFile.name}"
+                                appState   = AppState.COMPLETE
+                            }
+                        }) { Text("▶ Iniciar") }
+
+                        if (hasPreviousResult) {
+                            Button(onClick = {
+                                appState   = AppState.SENDING_MQTT
+                                statusText = "Conectando…"
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        sendLastResultViaMqtt(context)
+                                    }
+                                    statusText = result
+                                    appState   = AppState.COMPLETE
+                                }
+                            }) { Text("📤 Enviar anterior") }
                         }
                     }
                 }
 
-                AppState.DOWNLOADING, AppState.VALIDATING -> {
+                // ── Aguardando tela apagar ────────────────────────────────
+                AppState.WAITING_SCREEN_OFF -> {
                     Column(
+                        modifier            = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CircularProgressIndicator()
-                        Text(statusText, fontSize = 11.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                        Text(
+                            text      = "Aguardando tela\napagar…",
+                            fontSize  = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text      = "Baixe o pulso\nou aguarde o timeout",
+                            fontSize  = 9.sp,
+                            color     = Color.Gray,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
-                AppState.RUNNING -> {
-                    val progress   = if (totalMs > 0) elapsedMs.toFloat() / totalMs else 0f
-                    val elapsedMin = elapsedMs / 60_000
-                    val elapsedSec = (elapsedMs % 60_000) / 1_000
-                    val remainMs   = (totalMs - elapsedMs).coerceAtLeast(0)
-                    val remainMin  = remainMs / 60_000
-                    val remainSec  = (remainMs % 60_000) / 1_000
-
+                // ── Sweep a correr (tela apagada a maior parte do tempo) ──
+                AppState.ENERGY_RUNNING -> {
                     Column(
                         modifier            = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text     = activeModel?.modelName ?: "",
-                            fontSize = 13.sp,
+                            text      = "⚡ A medir…",
+                            fontSize  = 12.sp,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier  = Modifier.fillMaxWidth()
                         )
                         CircularProgressIndicator(
-                            progress  = progress,
-                            modifier  = Modifier.padding(vertical = 4.dp),
+                            progress    = energyProgress,
+                            modifier    = Modifier.padding(vertical = 4.dp),
                             strokeWidth = 4.dp
                         )
                         Text(
-                            text     = "%02d:%02d / 30:00".format(elapsedMin, elapsedSec),
-                            fontSize = 12.sp,
+                            text      = "%d%% — %s".format(
+                                (energyProgress * 100).toInt(), energyStep
+                            ),
+                            fontSize  = 9.sp,
+                            color     = Color.Gray,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier  = Modifier.fillMaxWidth()
                         )
-                        Text(
-                            text     = "-%02d:%02d  •  %,d inf".format(remainMin, remainSec, inferenceCount),
-                            fontSize = 10.sp,
-                            color    = Color.Gray,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                        )
-                        Button(onClick = {
-                            benchmarkManager.stop()
-                            statusText = "Stopped"
-                            appState   = AppState.SELECTING
-                        }) { Text("Stop") }
                     }
                 }
 
+                // ── Sweep concluído ───────────────────────────────────────
                 AppState.COMPLETE -> {
                     Column(
                         modifier            = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(statusText, fontSize = 10.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text      = statusText,
+                            fontSize  = 10.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
                         Button(onClick = {
-                            statusText = "Select model"
-                            appState   = AppState.SELECTING
-                        }) { Text("Back") }
+                            appState   = AppState.SENDING_MQTT
+                            statusText = "Conectando…"
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    sendLastResultViaMqtt(context)
+                                }
+                                statusText = result
+                                appState   = AppState.COMPLETE
+                            }
+                        }) { Text("📤 Enviar MQTT") }
                     }
                 }
 
+                // ── A enviar para MQTT ────────────────────────────────────
+                AppState.SENDING_MQTT -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text      = statusText,
+                            fontSize  = 10.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                        )
+                    }
+                }
+
+                // ── Erro no download ──────────────────────────────────────
                 AppState.ERROR -> {
                     Column(
                         modifier            = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(statusText, fontSize = 10.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text      = statusText,
+                            fontSize  = 10.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
                         Button(onClick = {
-                            statusText = "Connecting…"
-                            appState   = AppState.LOADING
-                            scope.launch {
-                                val models = withContext(Dispatchers.IO) { modelLoader.fetchModelList() }
-                                if (models.isEmpty()) {
-                                    statusText = "No models on server"
-                                    appState   = AppState.ERROR
-                                } else {
-                                    modelList = models
-                                    appState  = AppState.SELECTING
-                                }
-                            }
-                        }) { Text("Retry") }
+                            (context as? ComponentActivity)?.window
+                                ?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            retryCount++ // re-dispara LaunchedEffect
+                        }) { Text("Tentar novamente") }
                     }
                 }
             }
@@ -288,12 +454,137 @@ fun BenchmarkApp(
     }
 }
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * Suspende a coroutine até a tela apagar (ACTION_SCREEN_OFF).
+ * No WearOS isso acontece quando o utilizador baixa o pulso ou quando
+ * o timeout de ecrã expira. O receiver é desregistado automaticamente
+ * ao retomar ou ao cancelar a coroutine.
+ */
+private suspend fun awaitScreenOff(context: Context) =
+    suspendCancellableCoroutine { cont ->
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    runCatching { context.unregisterReceiver(this) }
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        cont.invokeOnCancellation {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+/** 2 pulsos curtos — sinal de "benchmark a iniciar agora". */
+private fun vibrateStart(context: Context) {
+    val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager)
+            .defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+    val pattern = longArrayOf(0, 150, 100, 150)   // 2 × 150 ms
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+    } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(pattern, -1)
+    }
+}
+
+/**
+ * Vibra 3 pulsos e posta uma notificação persistente.
+ * A vibração ocorre mesmo se a permissão POST_NOTIFICATIONS não foi concedida.
+ */
+private fun notifySweepComplete(context: Context, csvName: String) {
+    // 1. Vibração — 3 × 400 ms
+    val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager)
+            .defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+    val pattern = longArrayOf(0, 400, 200, 400, 200, 400)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+    } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(pattern, -1)
+    }
+
+    // 2. Notificação — toque abre o app no estado COMPLETE
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context, 0, intent, PendingIntent.FLAG_IMMUTABLE
+    )
+    val notification = NotificationCompat.Builder(context, NOTIF_CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_popup_reminder)
+        .setContentTitle("⚡ Benchmark concluído")
+        .setContentText("$csvName — toque para enviar resultados")
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+
+    val hasPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    if (hasPermission) {
+        NotificationManagerCompat.from(context).notify(NOTIF_ID, notification)
+    } else {
+        android.util.Log.w("MainActivity",
+            "POST_NOTIFICATIONS não concedido — notificação ignorada (vibração OK)")
+    }
+}
+
+/**
+ * Lê o CSV mais recente em filesDir, faz parse e publica via MQTT.
+ * Retorna uma string de status para a UI.
+ */
+private fun sendLastResultViaMqtt(context: Context): String {
+    val csvFile = context.filesDir
+        .listFiles { f -> f.name.startsWith("energy_benchmark_") && f.name.endsWith(".csv") }
+        ?.maxByOrNull { it.lastModified() }
+        ?: return "Nenhum resultado encontrado"
+
+    val records = mutableListOf<EnergyRecord>()
+    val lines   = csvFile.readLines()
+    val header  = lines.firstOrNull { !it.startsWith("#") } ?: return "CSV inválido"
+    for (line in lines) {
+        if (line.startsWith("#") || line == header || line.isBlank()) continue
+        val r = EnergyRecord.fromCsvRow(line)
+        if (r != null) records += r
+    }
+    if (records.isEmpty()) return "CSV sem dados"
+
+    // Read testMode from the CSV comment written at collection time.
+    // Falls back to the current source value if the comment is absent (old CSVs).
+    val testModeLine    = lines.firstOrNull { it.startsWith("# testMode=") }
+    val csvTestMode     = testModeLine?.contains("testMode=true") ?: EnergyBenchmarkSession.TEST_MODE
+
+    val mqtt = MqttPublisher()
+    if (!mqtt.connect()) return "MQTT: falha na ligação"
+    mqtt.publishSummary(records, csvTestMode)
+    mqtt.disconnect()
+    return "Enviados ${records.size} registos ✓"
+}
+
+// ── Preview ───────────────────────────────────────────────────────────────────
+
 @Preview(device = WearDevices.SMALL_ROUND, showSystemUi = true)
 @Composable
 fun DefaultPreview() {
     WearOSTinyMLBenchmarkTheme {
         Box(
-            modifier         = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black),
+            modifier         = Modifier.fillMaxSize().background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
             Text("TinyML Benchmark", textAlign = TextAlign.Center)

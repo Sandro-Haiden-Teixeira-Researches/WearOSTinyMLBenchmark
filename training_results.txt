@@ -1,3 +1,77 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1779134487.689537 12690881 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1779134487.689597 12690881 single_machine.cc:376] Starting new session
+W0000 00:00:1779134487.907760 12690881 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1779134487.907767 12690881 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1779134487.908979 12690881 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpwwr6s17o
+I0000 00:00:1779134487.909297 12690881 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1779134487.909301 12690881 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpwwr6s17o
+I0000 00:00:1779134487.911238 12690881 mlir_graph_optimization_pass.cc:437] MLIR V1 optimization pass is not enabled
+I0000 00:00:1779134487.911621 12690881 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1779134487.922424 12690881 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpwwr6s17o
+I0000 00:00:1779134487.926292 12690881 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 17315 microseconds.
+I0000 00:00:1779134487.932471 12690881 dump_mlir_util.cc:269] disabling MLIR crash reproducer, set env var `MLIR_CRASH_REPRODUCER_DIRECTORY` to enable.
+I0000 00:00:1779134487.949052 12690881 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.053 M  ops, equivalently 0.026 M  MACs
+/Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+I0000 00:00:1779134491.587886 12690881 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1779134491.587931 12690881 single_machine.cc:376] Starting new session
+W0000 00:00:1779134491.785086 12690881 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1779134491.785095 12690881 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1779134491.785171 12690881 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp399p1jhb
+I0000 00:00:1779134491.785461 12690881 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1779134491.785464 12690881 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp399p1jhb
+I0000 00:00:1779134491.787446 12690881 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1779134491.797997 12690881 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp399p1jhb
+I0000 00:00:1779134491.801083 12690881 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 15914 microseconds.
+I0000 00:00:1779134491.817593 12690881 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.053 M  ops, equivalently 0.026 M  MACs
+/Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+/Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/keras/src/layers/rnn/rnn.py:199: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
+  super().__init__(**kwargs)
+I0000 00:00:1779134527.605881 12690881 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1779134527.605930 12690881 single_machine.cc:376] Starting new session
+W0000 00:00:1779134528.094302 12690881 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1779134528.094310 12690881 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1779134528.094414 12690881 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpilhxqv0c
+I0000 00:00:1779134528.094978 12690881 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1779134528.094981 12690881 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpilhxqv0c
+I0000 00:00:1779134528.098290 12690881 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1779134528.110691 12690881 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpilhxqv0c
+I0000 00:00:1779134528.115429 12690881 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 21016 microseconds.
+I0000 00:00:1779134528.153650 12690881 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.021 M  ops, equivalently 0.010 M  MACs
+/Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+I0000 00:00:1779134534.366077 12690881 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1779134534.366120 12690881 single_machine.cc:376] Starting new session
+W0000 00:00:1779134534.573025 12690881 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1779134534.573033 12690881 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1779134534.573111 12690881 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmprbhh1k1s
+I0000 00:00:1779134534.573428 12690881 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1779134534.573435 12690881 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmprbhh1k1s
+I0000 00:00:1779134534.575668 12690881 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1779134534.586027 12690881 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmprbhh1k1s
+I0000 00:00:1779134534.589551 12690881 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 16442 microseconds.
+I0000 00:00:1779134534.607252 12690881 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.040 M  ops, equivalently 0.020 M  MACs
+/Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
 Loading FallTL dataset from: /Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/../FallTL
   Downsample: 200 Hz → 50 Hz (factor 4)
   Window: 125 samples = 2.5 s, stride 62
@@ -9,217 +83,70 @@ FFT feature shape : (3872, 378)
 RAW sequence shape: (3872, 125, 6)
 
 [1/4] dense_nn — Dense(64) → Dense(32) → Dense(2, softmax)  input=(378,)
-  Pre-quantisation accuracy  : 0.9591
-Saved artifact at '/var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpbcto0cl_'. The following endpoints are available:
-
-* Endpoint 'serve'
-  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 378), dtype=tf.float32, name='keras_tensor')
-Output Type:
-  TensorSpec(shape=(None, 2), dtype=tf.float32, name=None)
-Captures:
-  4780744656: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780743696: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780743120: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780745040: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780743888: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780744464: TensorSpec(shape=(), dtype=tf.resource, name=None)
-WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
-W0000 00:00:1778607320.911573 8789006 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1778607320.911587 8789006 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1778607320.912093 8789006 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpbcto0cl_
-I0000 00:00:1778607320.912334 8789006 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1778607320.912338 8789006 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpbcto0cl_
-I0000 00:00:1778607320.914013 8789006 mlir_graph_optimization_pass.cc:437] MLIR V1 optimization pass is not enabled
-I0000 00:00:1778607320.914280 8789006 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1778607320.923750 8789006 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpbcto0cl_
-I0000 00:00:1778607320.926359 8789006 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 14268 microseconds.
-I0000 00:00:1778607320.947801 8789006 dump_mlir_util.cc:269] disabling MLIR crash reproducer, set env var `MLIR_CRASH_REPRODUCER_DIRECTORY` to enable.
-/Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/.venv/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
-    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
-    See the [migration guide](https://ai.google.dev/edge/litert/migration)
-    for details.
-    
-  warnings.warn(_INTERPRETER_DELETION_WARNING)
-INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
-  Saved dense_nn.tflite  (29.6 KB)
+  Pre-quantisation accuracy  : 0.9119
+  Saved dense_nn.tflite  (static batch=1, 29.4 KB)
   TFLite input  shape : [  1 378]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.9623
+  Post-quantisation accuracy : 0.9057
               precision    recall  f1-score   support
 
-         adl     0.9861    0.9726    0.9793       292
-        fall     0.7333    0.8462    0.7857        26
+         adl     0.9781    0.9178    0.9470       292
+        fall     0.4545    0.7692    0.5714        26
 
-    accuracy                         0.9623       318
-   macro avg     0.8597    0.9094    0.8825       318
-weighted avg     0.9654    0.9623    0.9635       318
+    accuracy                         0.9057       318
+   macro avg     0.7163    0.8435    0.7592       318
+weighted avg     0.9353    0.9057    0.9163       318
 
 
 [2/4] random_forest — RandomForestClassifier(n_estimators=100, max_depth=10)
   RF train accuracy          : 0.9742
   RF test  accuracy          : 0.9434  ← original forest baseline
   Exporting via knowledge distillation…
-  Proxy test accuracy        : 0.9591
-Saved artifact at '/var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp6b10b7wh'. The following endpoints are available:
-
-* Endpoint 'serve'
-  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 378), dtype=tf.float32, name='keras_tensor_4')
-Output Type:
-  TensorSpec(shape=(None, 2), dtype=tf.float32, name=None)
-Captures:
-  4780748304: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780748688: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780748112: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780751568: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780751184: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780752528: TensorSpec(shape=(), dtype=tf.resource, name=None)
-W0000 00:00:1778607324.885842 8789006 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1778607324.885850 8789006 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1778607324.885928 8789006 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp6b10b7wh
-I0000 00:00:1778607324.886160 8789006 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1778607324.886165 8789006 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp6b10b7wh
-I0000 00:00:1778607324.887816 8789006 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1778607324.896176 8789006 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp6b10b7wh
-I0000 00:00:1778607324.898812 8789006 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 12886 microseconds.
-/Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/.venv/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
-    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
-    See the [migration guide](https://ai.google.dev/edge/litert/migration)
-    for details.
-    
-  warnings.warn(_INTERPRETER_DELETION_WARNING)
-/Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/.venv/lib/python3.12/site-packages/keras/src/layers/rnn/rnn.py:199: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
-  super().__init__(**kwargs)
-  Saved random_forest.tflite  (29.8 KB)
+  Proxy test accuracy        : 0.9654
+  Saved random_forest.tflite  (static batch=1, 29.6 KB)
   TFLite input  shape : [  1 378]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.9591
+  Post-quantisation accuracy : 0.9686
               precision    recall  f1-score   support
 
-         adl     0.9729    0.9829    0.9779       292
-        fall     0.7826    0.6923    0.7347        26
+         adl     0.9862    0.9795    0.9828       292
+        fall     0.7857    0.8462    0.8148        26
 
-    accuracy                         0.9591       318
-   macro avg     0.8777    0.8376    0.8563       318
-weighted avg     0.9573    0.9591    0.9580       318
+    accuracy                         0.9686       318
+   macro avg     0.8860    0.9128    0.8988       318
+weighted avg     0.9698    0.9686    0.9691       318
 
 
 [3/4] lstm — LSTM(32) → Dense(2, softmax)  input=(125,6)
-  Pre-quantisation accuracy  : 0.8679
-Saved artifact at '/var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp8ro07jj7'. The following endpoints are available:
-
-* Endpoint 'serve'
-  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 125, 6), dtype=tf.float32, name='keras_tensor_8')
-Output Type:
-  TensorSpec(shape=(None, 2), dtype=tf.float32, name=None)
-Captures:
-  4785577360: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4785582544: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4785583312: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4785582160: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4785584464: TensorSpec(shape=(), dtype=tf.resource, name=None)
-W0000 00:00:1778607363.167493 8789006 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1778607363.167515 8789006 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1778607363.167605 8789006 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp8ro07jj7
-I0000 00:00:1778607363.167914 8789006 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1778607363.167917 8789006 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp8ro07jj7
-I0000 00:00:1778607363.170764 8789006 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1778607363.181478 8789006 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp8ro07jj7
-I0000 00:00:1778607363.185854 8789006 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 18251 microseconds.
-loc(callsite(fused["TensorListReserve:", "lstm_1/lstm_1/TensorArrayV2_1@__inference_function_74305"] at callsite(fused["StatefulPartitionedCall:", "StatefulPartitionedCall@__inference_signature_wrapper_74336"] at fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"]))): error: 'tf.TensorListReserve' op requires element_shape to be static during TF Lite transformation pass
-loc(callsite(fused["TensorListReserve:", "lstm_1/lstm_1/TensorArrayV2_1@__inference_function_74305"] at callsite(fused["StatefulPartitionedCall:", "StatefulPartitionedCall@__inference_signature_wrapper_74336"] at fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"]))): error: failed to legalize operation 'tf.TensorListReserve' that was explicitly marked illegal
-error: Lowering tensor list ops is failed. Please consider using Select TF ops and disabling `_experimental_lower_tensor_list_ops` flag in the TFLite converter object. For example, converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS, tf.lite.OpsSet.SELECT_TF_OPS]\n converter._experimental_lower_tensor_list_ops = False
-/Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/.venv/lib/python3.12/site-packages/keras/src/layers/rnn/rnn.py:199: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
-  super().__init__(**kwargs)
-  TFLite conversion failed: <unknown>:0: error: loc(callsite(fused["TensorListReserve:", "lstm_1/lstm_1/TensorArrayV2_1@__inference_function_74305"] at callsite(fused["StatefulPartitionedCall:", "StatefulPartitionedCall@__inference_signature_wrapper_74336"] at fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"]))): 'tf.TensorListReserve' op requires element_shape to be static during TF Lite transformation pass
-<unknown>:0: note: loc(callsite(fused["StatefulPartitionedCall:", "StatefulPartitionedCall@__inference_signature_wrapper_74336"] at fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"])): called from
-<unknown>:0: note: loc(fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"]): called from
-<unknown>:0: error: loc(callsite(fused["TensorListReserve:", "lstm_1/lstm_1/TensorArrayV2_1@__inference_function_74305"] at callsite(fused["StatefulPartitionedCall:", "StatefulPartitionedCall@__inference_signature_wrapper_74336"] at fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"]))): failed to legalize operation 'tf.TensorListReserve' that was explicitly marked illegal
-<unknown>:0: note: loc(callsite(fused["StatefulPartitionedCall:", "StatefulPartitionedCall@__inference_signature_wrapper_74336"] at fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"])): called from
-<unknown>:0: note: loc(fused["StatefulPartitionedCall:", "StatefulPartitionedCall_1"]): called from
-<unknown>:0: error: Lowering tensor list ops is failed. Please consider using Select TF ops and disabling `_experimental_lower_tensor_list_ops` flag in the TFLite converter object. For example, converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS, tf.lite.OpsSet.SELECT_TF_OPS]\n converter._experimental_lower_tensor_list_ops = False
-
-  Retrying with unroll=True (larger model, static graph)…
-Saved artifact at '/var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplil_r2re'. The following endpoints are available:
-
-* Endpoint 'serve'
-  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 125, 6), dtype=tf.float32, name='keras_tensor_11')
-Output Type:
-  TensorSpec(shape=(None, 2), dtype=tf.float32, name=None)
-Captures:
-  4792023568: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4792024336: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4792024720: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4792024912: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4792023184: TensorSpec(shape=(), dtype=tf.resource, name=None)
-W0000 00:00:1778607366.436744 8789006 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1778607366.436752 8789006 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1778607366.436835 8789006 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplil_r2re
-I0000 00:00:1778607366.438268 8789006 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1778607366.438275 8789006 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplil_r2re
-I0000 00:00:1778607366.455854 8789006 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1778607366.492516 8789006 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplil_r2re
-I0000 00:00:1778607366.523614 8789006 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 86782 microseconds.
-/Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/.venv/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
-    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
-    See the [migration guide](https://ai.google.dev/edge/litert/migration)
-    for details.
-    
-  warnings.warn(_INTERPRETER_DELETION_WARNING)
-  Saved lstm.tflite  (355.9 KB)
+  Pre-quantisation accuracy  : 0.8553
+  Saved lstm.tflite  (static batch=1, 18.9 KB)
   TFLite input  shape : [  1 125   6]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.8679
+  Post-quantisation accuracy : 0.8553
               precision    recall  f1-score   support
 
-         adl     0.9808    0.8733    0.9239       292
-        fall     0.3621    0.8077    0.5000        26
+         adl     0.9843    0.8562    0.9158       292
+        fall     0.3438    0.8462    0.4889        26
 
-    accuracy                         0.8679       318
-   macro avg     0.6714    0.8405    0.7120       318
-weighted avg     0.9302    0.8679    0.8893       318
+    accuracy                         0.8553       318
+   macro avg     0.6640    0.8512    0.7023       318
+weighted avg     0.9319    0.8553    0.8809       318
 
 
 [4/4] mobilenet_1d — DepthwiseConv1D → Conv1D(32) → GAP → Dense(2)  input=(378,1)
-  Pre-quantisation accuracy  : 0.9245
-Saved artifact at '/var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpr93usxft'. The following endpoints are available:
-
-* Endpoint 'serve'
-  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 378, 1), dtype=tf.float32, name='keras_tensor_14')
-Output Type:
-  TensorSpec(shape=(None, 2), dtype=tf.float32, name=None)
-Captures:
-  4792024528: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4780746384: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4792021840: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4792021648: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4796581264: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  4796579920: TensorSpec(shape=(), dtype=tf.resource, name=None)
-W0000 00:00:1778607373.828310 8789006 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1778607373.828318 8789006 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1778607373.828397 8789006 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpr93usxft
-I0000 00:00:1778607373.828675 8789006 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1778607373.828679 8789006 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpr93usxft
-I0000 00:00:1778607373.830585 8789006 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1778607373.839906 8789006 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpr93usxft
-I0000 00:00:1778607373.842943 8789006 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 14549 microseconds.
-/Users/sandro-teixeira/AndroidStudioProjects/WearOSTinyMLBenchmark/scripts/.venv/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
-    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
-    See the [migration guide](https://ai.google.dev/edge/litert/migration)
-    for details.
-    
-  warnings.warn(_INTERPRETER_DELETION_WARNING)
-  Saved mobilenet_1d.tflite  (4.8 KB)
+  Pre-quantisation accuracy  : 0.9371
+  Saved mobilenet_1d.tflite  (static batch=1, 4.4 KB)
   TFLite input  shape : [  1 378   1]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.9245
+  Post-quantisation accuracy : 0.9371
               precision    recall  f1-score   support
 
-         adl     0.9408    0.9795    0.9597       292
-        fall     0.5714    0.3077    0.4000        26
+         adl     0.9416    0.9932    0.9667       292
+        fall     0.8000    0.3077    0.4444        26
 
-    accuracy                         0.9245       318
-   macro avg     0.7561    0.6436    0.6799       318
-weighted avg     0.9106    0.9245    0.9140       318
+    accuracy                         0.9371       318
+   macro avg     0.8708    0.6504    0.7056       318
+weighted avg     0.9300    0.9371    0.9240       318
 
 
 Exported test_vector.json → exported_models/test_vector.json

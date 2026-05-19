@@ -78,6 +78,17 @@ dependencies {
     // --- Samsung Health Data API (BIA and historical health data, local AAR) ---
     implementation(files("../samsung-sdk/libs/samsung-health-data-api-1.1.0.aar"))
 
+    // --- GPU delegate for LiteRT (Mali-G68 MP2 on Exynos W1000) ---
+    // litert-gpu      : native .so (libgpu_delegate.so)
+    // litert-gpu-api  : Java classes (GpuDelegate, GpuDelegateFactory, GpuDelegateFactory$Options)
+    //                   GpuDelegate() no-arg constructor internally calls GpuDelegateFactory.Options()
+    //                   — without litert-gpu-api the no-arg constructor throws NoClassDefFoundError.
+    implementation("com.google.ai.edge.litert:litert-gpu:1.0.1")
+    implementation("com.google.ai.edge.litert:litert-gpu-api:1.0.1")
+
+    // --- MQTT over WebSocket/TLS (broker: wss://machine.debugon.xyz:9002) ---
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
+
     // --- Tests ---
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.ui.test.junit4)

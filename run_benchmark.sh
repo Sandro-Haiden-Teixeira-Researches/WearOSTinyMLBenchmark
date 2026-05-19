@@ -19,10 +19,30 @@ GREEN='\033[0;32m'; RED='\033[0;31m'; NC='\033[0m'
 info()  { echo -e "${GREEN}[INFO]${NC}  $*"; }
 error() { echo -e "${RED}[ERROR]${NC} $*"; exit 1; }
 
+WATCH_PKG="com.example.wearostinymlbenchmark"
+
 # ── 0. Verificar ferramentas ──────────────────────────────────────────────────
 command -v node    >/dev/null || error "node não encontrado. Instale Node.js >= 18."
 command -v python3 >/dev/null || error "python3 não encontrado."
 info "node $(node --version) | python $(python3 --version)"
+
+# ── 0b. Limpar cache de modelos no relógio (via ADB) ─────────────────────────
+if command -v adb >/dev/null 2>&1; then
+    DEVICE=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+    if [[ -n "$DEVICE" ]]; then
+        info "Dispositivo ADB encontrado: $DEVICE"
+        info "Limpando cache de modelos TFLite no relógio…"
+        adb -s "$DEVICE" shell "rm -f /data/data/${WATCH_PKG}/files/*.tflite" 2>/dev/null \
+            && info "Cache limpo — modelos antigos removidos." \
+            || info "Nenhum modelo em cache para remover (ou sem permissão root)."
+    else
+        info "Nenhum dispositivo ADB conectado — pulando limpeza de cache."
+        info "  → Conecte o relógio via ADB Wireless antes de rodar o app, ou limpe manualmente:"
+        info "     adb shell rm /data/data/${WATCH_PKG}/files/*.tflite"
+    fi
+else
+    info "adb não encontrado no PATH — pulando limpeza de cache."
+fi
 
 # ── 1. Dependências Python ────────────────────────────────────────────────────
 info "Instalando dependências Python…"
@@ -61,6 +81,11 @@ echo ""
 echo -e "${GREEN}════════════════════════════════════════${NC}"
 echo -e "${GREEN}  Servidor rodando (PID $SERVER_PID)${NC}"
 echo -e "${GREEN}  Modelos disponíveis em $SERVER_URL${NC}"
-echo -e "${GREEN}  Próximo passo: instale o APK e pressione Start no relógio${NC}"
+echo -e "${GREEN}  Próximo passo:${NC}"
+echo -e "${GREEN}    1. Certifique-se que o relógio NÃO está carregando${NC}"
+echo -e "${GREEN}    2. Abra o app — ele baixará os novos modelos automaticamente${NC}"
+echo -e "${GREEN}    3. Toque em ▶ Iniciar e aguarde a tela apagar${NC}"
+echo -e "${GREEN}    4. Após vibrar 2×, o benchmark está rodando${NC}"
+echo -e "${GREEN}    5. Aguarde vibração 3× = concluído; envie via MQTT no app${NC}"
 echo -e "${GREEN}  Para parar o servidor: kill \$(cat .server.pid)${NC}"
 echo -e "${GREEN}════════════════════════════════════════${NC}"

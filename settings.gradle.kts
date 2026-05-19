@@ -18,6 +18,8 @@ dependencyResolutionManagement {
         mavenCentral()
         // Samsung Health SDK local AAR
         flatDir { dirs("app/../samsung-sdk/libs") }
+        // Eclipse Paho MQTT client
+        maven { url = uri("https://repo.eclipse.org/content/repositories/paho-releases/") }
     }
 }
 
