@@ -36,8 +36,8 @@ Preprocessing — FFT models (dense_nn, random_forest, mobilenet_1d)
   5. Concatenate 6 axes → 378-float feature vector (6 × 63)
   Axis order: [ax, ay, az, gx, gy, gz]
 
-Preprocessing — RAW_SEQUENCE model (lstm)
------------------------------------------
+Preprocessing — RAW_SEQUENCE models (lstm, tcn)
+-----------------------------------------------
   Same sliding window (125 × 6), no FFT.
   Model input shape: (1, 125, 6)
 
@@ -314,7 +314,7 @@ def train_lstm(X_raw_tr, y_tr, X_raw_te, y_te):
     (~380 KB) — impractical for TinyML. unroll=False is used instead;
     if TFLite conversion fails, the model is skipped and noted in the paper.
     """
-    print("\n[3/4] lstm — LSTM(32) → Dense(2, softmax)  input=(125,6)")
+    print("\n[2/4] lstm — LSTM(32) → Dense(2, softmax)  input=(125,6)")
     model = tf.keras.Sequential([
         tf.keras.layers.LSTM(32, input_shape=(WINDOW_SIZE, NUM_AXES), unroll=False),
         tf.keras.layers.Dense(2, activation="softmax"),
@@ -345,8 +345,62 @@ def train_lstm(X_raw_tr, y_tr, X_raw_te, y_te):
         return tflite_bytes
 
 
+def train_tcn(X_raw_tr, y_tr, X_raw_te, y_te):
+    """
+    Temporal Convolutional Network with stacked dilated causal convolutions.
+    Input shape: (125, 6) — raw IMU sequence, same as LSTM.
+
+    Architecture:
+      4 × Conv1D(32, kernel=3, causal padding, dilations [1,2,4,8])
+      → GlobalAveragePooling1D → Dense(2, softmax)
+
+    Receptive field: 1 + (kernel_size-1) × sum(dilations)
+                   = 1 + 2 × (1+2+4+8) = 31 timesteps = 0.62 s @ 50 Hz
+
+    Key distinction from LSTM: the TFLite graph contains only CONV_2D + PAD ops —
+    no WHILE control-flow operator — so the Mali-G68 GPU delegate is expected to be
+    available (LSTM fails because WHILE is not supported by the Mali-G68 driver).
+
+    Key distinction from mobilenet_1d: operates on the raw time-domain sequence
+    (not FFT features), uses standard (not depthwise-separable) convolutions with
+    explicit temporal dilation, and the receptive field grows exponentially with depth.
+    """
+    print("\n[3/4] tcn — Conv1D(32,k3,d1→2→4→8, causal) → GAP → Dense(2)  "
+          f"input=({WINDOW_SIZE},{NUM_AXES})  RF=31 timesteps")
+
+    inputs = tf.keras.Input(shape=(WINDOW_SIZE, NUM_AXES))
+    x = tf.keras.layers.Conv1D(
+        32, kernel_size=3, dilation_rate=1,
+        padding="causal", activation="relu"
+    )(inputs)
+    x = tf.keras.layers.Conv1D(
+        32, kernel_size=3, dilation_rate=2,
+        padding="causal", activation="relu"
+    )(x)
+    x = tf.keras.layers.Conv1D(
+        32, kernel_size=3, dilation_rate=4,
+        padding="causal", activation="relu"
+    )(x)
+    x = tf.keras.layers.Conv1D(
+        32, kernel_size=3, dilation_rate=8,
+        padding="causal", activation="relu"
+    )(x)
+    x       = tf.keras.layers.GlobalAveragePooling1D()(x)
+    outputs = tf.keras.layers.Dense(2, activation="softmax")(x)
+    model   = tf.keras.Model(inputs, outputs, name="tcn")
+
+    model.compile(optimizer="adam", loss="sparse_categorical_crossentropy", metrics=["accuracy"])
+    model.fit(X_raw_tr, y_tr, epochs=40, batch_size=32, validation_split=0.1, verbose=0)
+    _, pre_acc = model.evaluate(X_raw_te, y_te, verbose=0)
+    print(f"  Pre-quantisation accuracy  : {pre_acc:.4f}")
+    tflite_bytes = keras_to_tflite(model, "tcn.tflite",
+                                   static_input_shape=[1, WINDOW_SIZE, NUM_AXES])
+    validate_tflite(tflite_bytes, X_raw_te, y_te)
+    return tflite_bytes
+
+
 def train_mobilenet_1d(X_tr, y_tr, X_te, y_te):
-    print("\n[4/4] mobilenet_1d — DepthwiseConv1D → Conv1D(32) → GAP → Dense(2)  input=(378,1)")
+    print("\n[4/4] mobilenet_1d — DepthwiseConv1D(3) → Conv1D(32,1) → GAP → Dense(2)  input=(378,1)")
     inputs  = tf.keras.Input(shape=(FFT_FEATURES, 1))
     x       = tf.keras.layers.DepthwiseConv1D(3, padding="same", activation="relu")(inputs)
     x       = tf.keras.layers.Conv1D(32, 1, activation="relu")(x)
@@ -443,9 +497,11 @@ def main():
     print(f"RAW sequence shape: {X_raw_tr.shape}")
 
     # ── Train and export ──────────────────────────────────────────────────────
+    # Model order: FFT-input models first, then RAW_SEQUENCE models.
+    # random_forest was replaced by tcn (see train_random_forest() — kept for reference).
     train_dense_nn(X_fft_tr, y_tr, X_fft_te, y_te)
-    train_random_forest(X_fft_tr, y_tr, X_fft_te, y_te)
     train_lstm(X_raw_tr, y_tr, X_raw_te, y_te)
+    train_tcn(X_raw_tr, y_tr, X_raw_te, y_te)
     train_mobilenet_1d(X_fft_tr, y_tr, X_fft_te, y_te)
 
     # ── Export test vector ────────────────────────────────────────────────────
@@ -456,10 +512,10 @@ def main():
     # ── Upload models to server ───────────────────────────────────────────────
     if args.server:
         model_configs = [
-            ("dense_nn",      "FFT_FEATURES"),
-            ("random_forest", "FFT_FEATURES"),
-            ("lstm",          "RAW_SEQUENCE"),
-            ("mobilenet_1d",  "FFT_FEATURES"),
+            ("dense_nn",     "FFT_FEATURES"),
+            ("lstm",         "RAW_SEQUENCE"),
+            ("tcn",          "RAW_SEQUENCE"),
+            ("mobilenet_1d", "FFT_FEATURES"),
         ]
         print("\nUploading models to server…")
         for model_name, preprocess_mode in model_configs:

@@ -14,15 +14,16 @@ enum class PreprocessMode {
 /**
  * Reimplements in Kotlin the exact preprocessing pipeline used during Python training.
  *
- * FFT_FEATURES mode (dense_nn, random_forest, mobilenet_1d):
+ * FFT_FEATURES mode (dense_nn, mobilenet_1d):
  *   - Circular buffer of 125 samples × 6 axes at 50 Hz
  *   - Direct DFT of 125 samples per axis → 63 complex bins (matches numpy.fft.rfft exactly)
  *   - Log spectrum: ln(|X| + 1e-10) per bin
  *   - Concatenate 6 axes → 378-float feature vector
  *
- * RAW_SEQUENCE mode (lstm):
+ * RAW_SEQUENCE mode (lstm, tcn):
  *   - Same circular buffer, no FFT
  *   - Flatten as [ax0,ay0,az0,gx0,gy0,gz0, ax1,...] → 750-float vector
+ *   - TCN input is reshaped to (1, 125, 6) by the TFLite interpreter automatically
  */
 class Preprocessor(val mode: PreprocessMode) {
 
@@ -35,8 +36,8 @@ class Preprocessor(val mode: PreprocessMode) {
         const val RAW_FEATURE_SIZE = WINDOW_SIZE * NUM_AXES // 125 * 6 = 750
 
         fun fromModelName(modelName: String): PreprocessMode = when (modelName) {
-            "lstm" -> PreprocessMode.RAW_SEQUENCE
-            else   -> PreprocessMode.FFT_FEATURES
+            "lstm", "tcn" -> PreprocessMode.RAW_SEQUENCE
+            else          -> PreprocessMode.FFT_FEATURES
         }
     }
 

@@ -8,6 +8,7 @@ import okhttp3.Request
 import org.tensorflow.lite.Interpreter
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
 
 data class ModelConfig(
     val modelName: String,
@@ -26,12 +27,35 @@ class ModelLoader(private val context: Context) {
         const val MODEL_FILENAME       = "current_model.tflite"
         const val CONFIG_FILENAME      = "model_config.json"
 
-        // 10.0.2.2  = host machine from Android emulator (AVD special alias)
-        // 192.168.x.x = LAN IP for physical Galaxy Watch Ultra on the same Wi-Fi
-        const val SERVER_BASE_URL = "http://192.168.0.127:3000"
+        // 10.0.2.2     = host machine from Android emulator (AVD special alias)
+        // 192.168.x.x  = LAN IP for physical Galaxy Watch Ultra on the same Wi-Fi
+        //
+        // Detect at runtime: the emulator's own IP is always 10.0.2.15;
+        // on a real device it will be a routable address (192.168.x.x / etc.).
+        val SERVER_BASE_URL: String get() {
+            return try {
+                val ifaces = java.net.NetworkInterface.getNetworkInterfaces()?.toList() ?: emptyList()
+                val isEmulator = ifaces.any { iface ->
+                    iface.inetAddresses.toList().any { it.hostAddress == "10.0.2.15" }
+                }
+                if (isEmulator) "http://10.0.2.2:3000" else "http://192.168.0.130:3000"
+            } catch (_: Exception) {
+                "http://192.168.0.127:3000"
+            }
+        }
     }
 
     private val gson = Gson()
+
+    /**
+     * Shared OkHttpClient with aggressive timeouts.
+     * connectTimeout = 5 s  → connection-refused / unreachable host fails in ≤ 5 s instead of 10 s.
+     * readTimeout    = 30 s → large .tflite files (MobileNet ~1 MB) have plenty of time.
+     */
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
 
     fun loadConfig(): ModelConfig? {
         val file = File(context.filesDir, CONFIG_FILENAME)
@@ -66,7 +90,7 @@ class ModelLoader(private val context: Context) {
      * Blocks the calling thread — call from a background coroutine.
      */
     fun fetchModelList(serverBaseUrl: String = SERVER_BASE_URL): List<ModelConfig> {
-        val client = OkHttpClient()
+        val client = httpClient
         return runCatching {
             val json = client.newCall(
                 Request.Builder().url("$serverBaseUrl/benchmark/models").build()
@@ -83,7 +107,7 @@ class ModelLoader(private val context: Context) {
      * Blocks the calling thread — call from a background coroutine.
      */
     fun downloadModel(modelName: String, preprocessMode: String, serverBaseUrl: String = SERVER_BASE_URL): Boolean {
-        val client = OkHttpClient()
+        val client = httpClient
         return runCatching {
             val modelBytes = client.newCall(
                 Request.Builder().url("$serverBaseUrl/benchmark/model/$modelName").build()
@@ -108,7 +132,7 @@ class ModelLoader(private val context: Context) {
         targetFile    : File,
         serverBaseUrl : String = SERVER_BASE_URL
     ): Boolean {
-        val client = OkHttpClient()
+        val client = httpClient
         return runCatching {
             val modelBytes = client.newCall(
                 Request.Builder().url("$serverBaseUrl/benchmark/model/$modelName").build()
@@ -136,7 +160,7 @@ class ModelLoader(private val context: Context) {
      * Returns the loaded ModelConfig on success, null on failure.
      */
     fun fetchModelFromServer(serverBaseUrl: String = SERVER_BASE_URL): ModelConfig? {
-        val client = OkHttpClient()
+        val client = httpClient
         return runCatching {
             val configJson = client.newCall(
                 Request.Builder().url("$serverBaseUrl/benchmark/model/config").build()

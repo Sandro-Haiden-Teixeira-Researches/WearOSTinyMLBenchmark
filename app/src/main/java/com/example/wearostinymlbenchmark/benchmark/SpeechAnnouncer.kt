@@ -36,9 +36,9 @@ class SpeechAnnouncer(context: Context) {
         /** Converts a raw model name to a natural spoken phrase. */
         fun modelToSpeech(name: String): String = when (name) {
             "dense_nn"      -> "dense neural network"
-            "random_forest" -> "random forest"
             "mobilenet_1d"  -> "MobileNet 1D"
             "lstm"          -> "L S T M"
+            "tcn"           -> "temporal convolutional network"
             else            -> name.replace("_", " ")
         }
 

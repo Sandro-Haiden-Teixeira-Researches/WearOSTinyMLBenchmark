@@ -14,5 +14,9 @@
   {
     "modelName": "lstm",
     "preprocessMode": "RAW_SEQUENCE"
+  },
+  {
+    "modelName": "tcn",
+    "preprocessMode": "RAW_SEQUENCE"
   }
 ]

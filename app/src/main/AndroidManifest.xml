@@ -58,6 +58,17 @@
             </intent-filter>
         </activity>
 
+        <!--
+            BenchmarkForegroundService runs the full energy sweep independently of
+            the Activity lifecycle.  foregroundServiceType="health" is required on
+            API 34+ when using FOREGROUND_SERVICE_TYPE_HEALTH in startForeground().
+            The matching permission (FOREGROUND_SERVICE_HEALTH) is declared above.
+        -->
+        <service
+            android:name=".benchmark.BenchmarkForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+
     </application>
 
 </manifest>

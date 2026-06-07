@@ -199,7 +199,8 @@ class BenchmarkManager(
         }
 
         val endBattery            = batteryMonitor.getSnapshot()
-        val consumptionMahPerHour = batteryMonitor.calculateConsumptionMahPerHour(startBattery, endBattery)
+        val energyDelta           = batteryMonitor.energyDelta(startBattery, endBattery)
+        val consumptionMahPerHour = (energyDelta.currentUa / 1_000.0).toFloat()   // µA → mA = mAh/h
         val durationMs            = endBattery.timestamp - startBattery.timestamp
         val allLogs               = logger.loadAllLogs()
         val meanLatencyMs         = if (allLogs.isEmpty()) 0.0 else allLogs.map { it.inferenceTimeMs }.average()

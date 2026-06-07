@@ -2,9 +2,11 @@
 # run_benchmark.sh — Prepara o ambiente para o benchmark WearOS TinyML
 #
 # O que faz:
-#   1. Instala dependências Python
-#   2. Sobe o servidor Node em background (porta 3000)
-#   3. Treina os 4 modelos no FallTL e faz upload para o servidor
+#   1. Mata qualquer processo na porta 3000
+#   2. Instala dependências Python
+#   3. Sobe o servidor Node em background (porta 3000)
+#   4. Treina os 4 modelos no FallTL e faz upload para o servidor
+#      Modelos: dense_nn (FFT) | mobilenet_1d (FFT) | lstm (RAW) | tcn (RAW)
 #
 # Uso:
 #   chmod +x run_benchmark.sh
@@ -50,13 +52,20 @@ pip install -q -r "$PROJECT_ROOT/scripts/requirements.txt"
 info "Dependências OK"
 
 # ── 2. Servidor ───────────────────────────────────────────────────────────────
-# Mata servidor anterior se ainda estiver rodando
+# Mata qualquer processo na porta 3000 (por PID file ou por lsof)
 if [[ -f "$PROJECT_ROOT/.server.pid" ]]; then
     OLD_PID=$(cat "$PROJECT_ROOT/.server.pid")
     if kill -0 "$OLD_PID" 2>/dev/null; then
         info "Encerrando servidor anterior (PID $OLD_PID)…"
         kill "$OLD_PID" && sleep 1
     fi
+    rm -f "$PROJECT_ROOT/.server.pid"
+fi
+PORT_PIDS=$(lsof -ti tcp:3000 2>/dev/null || true)
+if [[ -n "$PORT_PIDS" ]]; then
+    info "Matando processo(s) na porta 3000: $PORT_PIDS"
+    echo "$PORT_PIDS" | xargs kill -9 2>/dev/null || true
+    sleep 1
 fi
 
 info "Iniciando servidor em background (porta 3000)…"

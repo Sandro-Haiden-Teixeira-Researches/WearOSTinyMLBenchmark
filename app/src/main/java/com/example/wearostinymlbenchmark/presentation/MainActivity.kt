@@ -11,7 +11,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -22,10 +21,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +50,7 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.tooling.preview.devices.WearDevices
+import com.example.wearostinymlbenchmark.benchmark.BenchmarkForegroundService
 import com.example.wearostinymlbenchmark.benchmark.BenchmarkManager
 import com.example.wearostinymlbenchmark.benchmark.EnergyBenchmarkSession
 import com.example.wearostinymlbenchmark.benchmark.EnergyRecord
@@ -55,7 +58,6 @@ import com.example.wearostinymlbenchmark.benchmark.HeartRateMonitor
 import com.example.wearostinymlbenchmark.benchmark.ModelConfig
 import com.example.wearostinymlbenchmark.benchmark.ModelLoader
 import com.example.wearostinymlbenchmark.benchmark.MqttPublisher
-import com.example.wearostinymlbenchmark.benchmark.SpeechAnnouncer
 import com.example.wearostinymlbenchmark.presentation.theme.WearOSTinyMLBenchmarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,11 +73,14 @@ private const val NOTIF_ID         = 1001
 
 /** Ordered list of models that the energy sweep will benchmark. */
 private val BENCHMARK_MODELS = listOf(
-    ModelConfig("dense_nn",      "FFT_FEATURES"),
-    ModelConfig("random_forest", "FFT_FEATURES"),
-    ModelConfig("mobilenet_1d",  "FFT_FEATURES"),
-    ModelConfig("lstm",          "RAW_SEQUENCE")
+    ModelConfig("dense_nn",     "FFT_FEATURES"),
+    ModelConfig("mobilenet_1d", "FFT_FEATURES"),
+    ModelConfig("lstm",         "RAW_SEQUENCE"),
+    ModelConfig("tcn",          "RAW_SEQUENCE")
 )
+
+private const val MIN_ROUNDS = 1
+private const val MAX_ROUNDS = 20
 
 // ── Activity ─────────────────────────────────────────────────────────────────
 
@@ -166,6 +171,53 @@ fun BenchmarkApp(
     var energyProgress by remember { mutableStateOf(0f) }
     var retryCount     by remember { mutableStateOf(0) }   // incrementado para re-disparar LaunchedEffect
 
+    // ── User-configurable launch settings ────────────────────────────────
+    var numRounds      by remember { mutableStateOf(EnergyBenchmarkSession.DEFAULT_NUM_ROUNDS) }
+    var speakerEnabled by remember { mutableStateOf(true) }
+
+    // ── Receiver para broadcasts do BenchmarkForegroundService ───────────
+    // O serviço publica progresso / conclusão / erro via Intents explícitos
+    // (setPackage = packageName). Este efeito regista o receiver enquanto a
+    // composição estiver ativa e desregista-o automaticamente ao sair.
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                when (intent.action) {
+                    BenchmarkForegroundService.ACTION_PROGRESS -> {
+                        val step  = intent.getIntExtra(BenchmarkForegroundService.EXTRA_STEP, -1)
+                        val total = intent.getIntExtra(BenchmarkForegroundService.EXTRA_TOTAL, 0)
+                        energyStep = intent.getStringExtra(BenchmarkForegroundService.EXTRA_DESC) ?: ""
+                        if (step >= 0 && total > 0) energyProgress = step.toFloat() / total
+                    }
+                    BenchmarkForegroundService.ACTION_COMPLETE -> {
+                        val csvName = intent.getStringExtra(
+                            BenchmarkForegroundService.EXTRA_CSV_NAME) ?: ""
+                        notifySweepComplete(context, csvName)
+                        statusText = "Concluído →\n$csvName"
+                        appState   = AppState.COMPLETE
+                    }
+                    BenchmarkForegroundService.ACTION_ERROR -> {
+                        statusText = intent.getStringExtra(
+                            BenchmarkForegroundService.EXTRA_DESC) ?: "Erro desconhecido"
+                        appState = AppState.ERROR
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BenchmarkForegroundService.ACTION_PROGRESS)
+            addAction(BenchmarkForegroundService.ACTION_COMPLETE)
+            addAction(BenchmarkForegroundService.ACTION_ERROR)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     // ── Download inicial (re-executa em retry) ────────────────────────────
     LaunchedEffect(retryCount) {
         appState      = AppState.DOWNLOADING_ALL
@@ -245,7 +297,7 @@ fun BenchmarkApp(
                     Column(
                         modifier            = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text      = "✓ Modelos prontos",
@@ -253,66 +305,73 @@ fun BenchmarkApp(
                             textAlign = TextAlign.Center,
                             modifier  = Modifier.fillMaxWidth()
                         )
+
+                        // ── Speaker toggle ────────────────────────────────
+                        Button(
+                            onClick  = { speakerEnabled = !speakerEnabled },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text     = if (speakerEnabled) "🔊 Speaker ON" else "🔇 Speaker OFF",
+                                fontSize = 10.sp
+                            )
+                        }
+
+                        // ── Rounds stepper ────────────────────────────────
+                        Row(
+                            verticalAlignment    = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier             = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick  = { if (numRounds > MIN_ROUNDS) numRounds-- },
+                                modifier = Modifier.width(40.dp)
+                            ) { Text("−", fontSize = 14.sp) }
+
+                            Text(
+                                text      = "$numRounds rounds",
+                                fontSize  = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier  = Modifier.padding(horizontal = 8.dp)
+                            )
+
+                            Button(
+                                onClick  = { if (numRounds < MAX_ROUNDS) numRounds++ },
+                                modifier = Modifier.width(40.dp)
+                            ) { Text("+", fontSize = 14.sp) }
+                        }
+
                         Text(
-                            text      = "A tela irá desligar.\nO benchmark corre\nem segundo plano.\nVibra ao terminar.",
+                            text      = "Tela desliga ao iniciar.\nVibra ao terminar.",
                             fontSize  = 9.sp,
                             color     = Color.Gray,
                             textAlign = TextAlign.Center,
                             modifier  = Modifier.fillMaxWidth()
                         )
+
                         Button(onClick = {
-                            // Remove keep-screen-on → o sistema vai apagar a tela pelo timeout
+                            // Remove keep-screen-on → o sistema apaga a tela pelo timeout
                             (context as? ComponentActivity)?.window
                                 ?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
                             appState = AppState.WAITING_SCREEN_OFF
 
                             scope.launch {
-                                // Bloqueia aqui até ACTION_SCREEN_OFF
+                                // Aguarda ACTION_SCREEN_OFF antes de iniciar para que a
+                                // tela esteja apagada durante as medições de energia.
                                 awaitScreenOff(context)
 
-                                // Adquire wake lock imediatamente após screen-off:
-                                // sem ele o CPU pode suspender antes de conseguirmos vibrar.
-                                // A EnergyBenchmarkSession adquire o seu próprio wake lock
-                                // de longa duração dentro de run(); este é só para o arranque.
-                                val pm = context.getSystemService(Context.POWER_SERVICE)
-                                        as PowerManager
-                                val startWl = pm.newWakeLock(
-                                    PowerManager.PARTIAL_WAKE_LOCK,
-                                    "WearOSTinyML::BenchmarkStart"
-                                ).apply { acquire(10_000L) }  // 10 s de segurança
-
-                                // 2 pulsos curtos — "a medir agora"
-                                vibrateStart(context)
-
-                                // Arranca o benchmark
                                 energyStep     = "Iniciando…"
                                 energyProgress = 0f
                                 appState       = AppState.ENERGY_RUNNING
 
-                                val session  = EnergyBenchmarkSession(context)
-                                val announcer = SpeechAnnouncer(context)
-                                session.announcer  = announcer
-                                session.onProgress = { step, total, desc ->
-                                    scope.launch(Dispatchers.Main) {
-                                        energyStep     = desc
-                                        energyProgress = if (step >= 0 && total > 0)
-                                            step.toFloat() / total else energyProgress
-                                    }
-                                }
-                                // session.run() adquire o seu próprio PARTIAL_WAKE_LOCK de 4h;
-                                // libertar o de arranque logo que o de sessão estiver activo.
-                                val csvFile = try {
-                                    withContext(Dispatchers.IO) {
-                                        if (startWl.isHeld) startWl.release()
-                                        session.run()
-                                    }
-                                } finally {
-                                    announcer.shutdown()
-                                }
-                                notifySweepComplete(context, csvFile.name)
-                                statusText = "Concluído →\n${csvFile.name}"
-                                appState   = AppState.COMPLETE
+                                context.startForegroundService(
+                                    BenchmarkForegroundService.startIntent(
+                                        context        = context,
+                                        numRounds      = numRounds,
+                                        speakerEnabled = speakerEnabled
+                                    )
+                                )
                             }
                         }) { Text("▶ Iniciar") }
 
@@ -477,24 +536,6 @@ private suspend fun awaitScreenOff(context: Context) =
             runCatching { context.unregisterReceiver(receiver) }
         }
     }
-
-/** 2 pulsos curtos — sinal de "benchmark a iniciar agora". */
-private fun vibrateStart(context: Context) {
-    val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager)
-            .defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-    }
-    val pattern = longArrayOf(0, 150, 100, 150)   // 2 × 150 ms
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
-    } else {
-        @Suppress("DEPRECATION")
-        vibrator.vibrate(pattern, -1)
-    }
-}
 
 /**
  * Vibra 3 pulsos e posta uma notificação persistente.
