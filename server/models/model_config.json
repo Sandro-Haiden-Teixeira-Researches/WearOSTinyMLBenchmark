@@ -1,4 +1,4 @@
 {
-  "modelName": "mobilenet_1d",
-  "preprocessMode": "FFT_FEATURES"
+  "modelName": "tcn_w41",
+  "preprocessMode": "RAW_SEQUENCE"
 }

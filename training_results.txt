@@ -1,17 +1,17 @@
 WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
-I0000 00:00:1779690411.475857 17587852 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
-I0000 00:00:1779690411.479345 17587852 single_machine.cc:376] Starting new session
-W0000 00:00:1779690411.950431 17587852 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1779690411.950445 17587852 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1779690411.951007 17587852 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp7amewqsy
-I0000 00:00:1779690411.951372 17587852 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1779690411.951377 17587852 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp7amewqsy
-I0000 00:00:1779690411.953897 17587852 mlir_graph_optimization_pass.cc:437] MLIR V1 optimization pass is not enabled
-I0000 00:00:1779690411.954920 17587852 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1779690411.968119 17587852 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp7amewqsy
-I0000 00:00:1779690411.974483 17587852 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 23480 microseconds.
-I0000 00:00:1779690411.997508 17587852 dump_mlir_util.cc:269] disabling MLIR crash reproducer, set env var `MLIR_CRASH_REPRODUCER_DIRECTORY` to enable.
-I0000 00:00:1779690412.061389 17587852 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.053 M  ops, equivalently 0.026 M  MACs
+I0000 00:00:1780931257.511662 16024595 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1780931257.511849 16024595 single_machine.cc:376] Starting new session
+W0000 00:00:1780931257.738457 16024595 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1780931257.738464 16024595 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1780931257.738995 16024595 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp4ky2yx8l
+I0000 00:00:1780931257.739291 16024595 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1780931257.739294 16024595 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp4ky2yx8l
+I0000 00:00:1780931257.741231 16024595 mlir_graph_optimization_pass.cc:437] MLIR V1 optimization pass is not enabled
+I0000 00:00:1780931257.741624 16024595 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1780931257.753484 16024595 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp4ky2yx8l
+I0000 00:00:1780931257.756414 16024595 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 17422 microseconds.
+I0000 00:00:1780931257.777062 16024595 dump_mlir_util.cc:269] disabling MLIR crash reproducer, set env var `MLIR_CRASH_REPRODUCER_DIRECTORY` to enable.
+I0000 00:00:1780931257.843048 16024595 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.053 M  ops, equivalently 0.026 M  MACs
 /Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
     TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
     See the [migration guide](https://ai.google.dev/edge/litert/migration)
@@ -21,51 +21,51 @@ I0000 00:00:1779690412.061389 17587852 flatbuffer_export.cc:4302] Estimated coun
 INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
 /Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/keras/src/layers/rnn/rnn.py:199: UserWarning: Do not pass an `input_shape`/`input_dim` argument to a layer. When using Sequential models, prefer using an `Input(shape)` object as the first layer in the model instead.
   super().__init__(**kwargs)
-I0000 00:00:1779690449.183933 17587852 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
-I0000 00:00:1779690449.183987 17587852 single_machine.cc:376] Starting new session
-W0000 00:00:1779690449.606316 17587852 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1779690449.606323 17587852 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1779690449.606400 17587852 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpkl2km3uo
-I0000 00:00:1779690449.607004 17587852 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1779690449.607009 17587852 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpkl2km3uo
-I0000 00:00:1779690449.611100 17587852 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1779690449.623292 17587852 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpkl2km3uo
-I0000 00:00:1779690449.628390 17587852 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 21993 microseconds.
-I0000 00:00:1779690449.665898 17587852 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.021 M  ops, equivalently 0.010 M  MACs
+I0000 00:00:1780931294.119472 16024595 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1780931294.119536 16024595 single_machine.cc:376] Starting new session
+W0000 00:00:1780931294.539955 16024595 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1780931294.539963 16024595 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1780931294.540061 16024595 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpymekos5_
+I0000 00:00:1780931294.540548 16024595 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1780931294.540551 16024595 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpymekos5_
+I0000 00:00:1780931294.543787 16024595 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1780931294.554821 16024595 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpymekos5_
+I0000 00:00:1780931294.559384 16024595 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 19325 microseconds.
+I0000 00:00:1780931294.601735 16024595 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.021 M  ops, equivalently 0.010 M  MACs
 /Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
     TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
     See the [migration guide](https://ai.google.dev/edge/litert/migration)
     for details.
     
   warnings.warn(_INTERPRETER_DELETION_WARNING)
-I0000 00:00:1779690460.091498 17587852 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
-I0000 00:00:1779690460.091549 17587852 single_machine.cc:376] Starting new session
-W0000 00:00:1779690460.450860 17587852 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1779690460.450867 17587852 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1779690460.450945 17587852 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplmdel1dd
-I0000 00:00:1779690460.451457 17587852 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1779690460.451460 17587852 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplmdel1dd
-I0000 00:00:1779690460.455645 17587852 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1779690460.472679 17587852 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmplmdel1dd
-I0000 00:00:1779690460.478068 17587852 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 27124 microseconds.
-I0000 00:00:1779690460.503255 17587852 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 2.464 M  ops, equivalently 1.232 M  MACs
+I0000 00:00:1780931305.187404 16024595 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1780931305.187459 16024595 single_machine.cc:376] Starting new session
+W0000 00:00:1780931305.544151 16024595 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1780931305.544159 16024595 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1780931305.544245 16024595 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpj6mu6zmc
+I0000 00:00:1780931305.544699 16024595 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1780931305.544702 16024595 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpj6mu6zmc
+I0000 00:00:1780931305.548317 16024595 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1780931305.564314 16024595 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpj6mu6zmc
+I0000 00:00:1780931305.569316 16024595 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 25073 microseconds.
+I0000 00:00:1780931305.595468 16024595 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 2.464 M  ops, equivalently 1.232 M  MACs
 /Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
     TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
     See the [migration guide](https://ai.google.dev/edge/litert/migration)
     for details.
     
   warnings.warn(_INTERPRETER_DELETION_WARNING)
-I0000 00:00:1779690466.664513 17587852 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
-I0000 00:00:1779690466.664553 17587852 single_machine.cc:376] Starting new session
-W0000 00:00:1779690466.944732 17587852 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
-W0000 00:00:1779690466.944738 17587852 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
-I0000 00:00:1779690466.944819 17587852 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp9h03n_qe
-I0000 00:00:1779690466.945173 17587852 reader.cc:52] Reading meta graph with tags { serve }
-I0000 00:00:1779690466.945176 17587852 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp9h03n_qe
-I0000 00:00:1779690466.947582 17587852 loader.cc:236] Restoring SavedModel bundle.
-I0000 00:00:1779690466.959082 17587852 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmp9h03n_qe
-I0000 00:00:1779690466.962603 17587852 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 17785 microseconds.
-I0000 00:00:1779690466.980574 17587852 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.040 M  ops, equivalently 0.020 M  MACs
+I0000 00:00:1780931311.766763 16024595 devices.cc:76] Number of eligible GPUs (core count >= 8, compute capability >= 0.0): 0 (Note: TensorFlow was not compiled with CUDA or ROCm support)
+I0000 00:00:1780931311.766809 16024595 single_machine.cc:376] Starting new session
+W0000 00:00:1780931312.105762 16024595 tf_tfl_flatbuffer_helpers.cc:364] Ignored output_format.
+W0000 00:00:1780931312.105769 16024595 tf_tfl_flatbuffer_helpers.cc:367] Ignored drop_control_dependency.
+I0000 00:00:1780931312.105846 16024595 reader.cc:83] Reading SavedModel from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpp7gpy9wr
+I0000 00:00:1780931312.106135 16024595 reader.cc:52] Reading meta graph with tags { serve }
+I0000 00:00:1780931312.106138 16024595 reader.cc:147] Reading SavedModel debug info (if present) from: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpp7gpy9wr
+I0000 00:00:1780931312.108183 16024595 loader.cc:236] Restoring SavedModel bundle.
+I0000 00:00:1780931312.118449 16024595 loader.cc:220] Running initialization op on SavedModel bundle at path: /var/folders/ll/hfpbbv317nzcc1pg7y44xc9r0000gn/T/tmpp7gpy9wr
+I0000 00:00:1780931312.121770 16024595 loader.cc:471] SavedModel load for tags { serve }; Status: success: OK. Took 15926 microseconds.
+I0000 00:00:1780931312.140250 16024595 flatbuffer_export.cc:4302] Estimated count of arithmetic ops: 0.040 M  ops, equivalently 0.020 M  MACs
 /Users/sandro-teixeira/.pyenv/versions/3.12.1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
     TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
     See the [migration guide](https://ai.google.dev/edge/litert/migration)
@@ -83,67 +83,67 @@ FFT feature shape : (3872, 378)
 RAW sequence shape: (3872, 125, 6)
 
 [1/4] dense_nn — Dense(64) → Dense(32) → Dense(2, softmax)  input=(378,)
-  Pre-quantisation accuracy  : 0.9717
+  Pre-quantisation accuracy  : 0.9403
   Saved dense_nn.tflite  (static batch=1, 29.4 KB)
   TFLite input  shape : [  1 378]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.9717
+  Post-quantisation accuracy : 0.9403
               precision    recall  f1-score   support
 
-         adl     0.9896    0.9795    0.9845       292
-        fall     0.7931    0.8846    0.8364        26
+         adl     0.9892    0.9452    0.9667       292
+        fall     0.5897    0.8846    0.7077        26
 
-    accuracy                         0.9717       318
-   macro avg     0.8914    0.9320    0.9104       318
-weighted avg     0.9736    0.9717    0.9724       318
+    accuracy                         0.9403       318
+   macro avg     0.7895    0.9149    0.8372       318
+weighted avg     0.9566    0.9403    0.9455       318
 
 
 [2/4] lstm — LSTM(32) → Dense(2, softmax)  input=(125,6)
-  Pre-quantisation accuracy  : 0.8648
+  Pre-quantisation accuracy  : 0.9088
   Saved lstm.tflite  (static batch=1, 18.9 KB)
   TFLite input  shape : [  1 125   6]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.8648
+  Post-quantisation accuracy : 0.9088
               precision    recall  f1-score   support
 
-         adl     0.9495    0.9007    0.9244       292
-        fall     0.2927    0.4615    0.3582        26
+         adl     0.9852    0.9144    0.9485       292
+        fall     0.4681    0.8462    0.6027        26
 
-    accuracy                         0.8648       318
-   macro avg     0.6211    0.6811    0.6413       318
-weighted avg     0.8958    0.8648    0.8781       318
+    accuracy                         0.9088       318
+   macro avg     0.7267    0.8803    0.7756       318
+weighted avg     0.9430    0.9088    0.9202       318
 
 
 [3/4] tcn — Conv1D(32,k3,d1→2→4→8, causal) → GAP → Dense(2)  input=(125,6)  RF=31 timesteps
-  Pre-quantisation accuracy  : 0.9434
+  Pre-quantisation accuracy  : 0.9371
   Saved tcn.tflite  (static batch=1, 19.9 KB)
   TFLite input  shape : [  1 125   6]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.9434
+  Post-quantisation accuracy : 0.9403
               precision    recall  f1-score   support
 
-         adl     1.0000    0.9384    0.9682       292
-        fall     0.5909    1.0000    0.7429        26
+         adl     0.9892    0.9452    0.9667       292
+        fall     0.5897    0.8846    0.7077        26
 
-    accuracy                         0.9434       318
-   macro avg     0.7955    0.9692    0.8555       318
-weighted avg     0.9666    0.9434    0.9498       318
+    accuracy                         0.9403       318
+   macro avg     0.7895    0.9149    0.8372       318
+weighted avg     0.9566    0.9403    0.9455       318
 
 
 [4/4] mobilenet_1d — DepthwiseConv1D(3) → Conv1D(32,1) → GAP → Dense(2)  input=(378,1)
-  Pre-quantisation accuracy  : 0.9308
+  Pre-quantisation accuracy  : 0.9371
   Saved mobilenet_1d.tflite  (static batch=1, 4.4 KB)
   TFLite input  shape : [  1 378   1]
   TFLite output shape : [1 2]
-  Post-quantisation accuracy : 0.9308
+  Post-quantisation accuracy : 0.9371
               precision    recall  f1-score   support
 
-         adl     0.9412    0.9863    0.9632       292
-        fall     0.6667    0.3077    0.4211        26
+         adl     0.9416    0.9932    0.9667       292
+        fall     0.8000    0.3077    0.4444        26
 
-    accuracy                         0.9308       318
-   macro avg     0.8039    0.6470    0.6921       318
-weighted avg     0.9187    0.9308    0.9189       318
+    accuracy                         0.9371       318
+   macro avg     0.8708    0.6504    0.7056       318
+weighted avg     0.9300    0.9371    0.9240       318
 
 
 Exported test_vector.json → exported_models/test_vector.json

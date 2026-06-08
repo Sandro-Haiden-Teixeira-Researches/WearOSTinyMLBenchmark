@@ -1,0 +1,26 @@
+[
+  {
+    "modelName": "tcn_w9",
+    "channelWidth": 9,
+    "macCount": 111393,
+    "params": 947,
+    "sizeKb": 9.1,
+    "preprocessMode": "RAW_SEQUENCE"
+  },
+  {
+    "modelName": "tcn_w20",
+    "channelWidth": 20,
+    "macCount": 495040,
+    "params": 4082,
+    "sizeKb": 11.5,
+    "preprocessMode": "RAW_SEQUENCE"
+  },
+  {
+    "modelName": "tcn_w41",
+    "channelWidth": 41,
+    "macCount": 1983457,
+    "params": 16115,
+    "sizeKb": 25.2,
+    "preprocessMode": "RAW_SEQUENCE"
+  }
+]

@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +53,8 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.tooling.preview.devices.WearDevices
 import com.example.wearostinymlbenchmark.benchmark.BenchmarkForegroundService
+import com.example.wearostinymlbenchmark.benchmark.CrossoverBenchmarkSession
+import com.example.wearostinymlbenchmark.benchmark.CrossoverRecord
 import com.example.wearostinymlbenchmark.benchmark.BenchmarkManager
 import com.example.wearostinymlbenchmark.benchmark.EnergyBenchmarkSession
 import com.example.wearostinymlbenchmark.benchmark.EnergyRecord
@@ -64,6 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import kotlin.coroutines.resume
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -150,6 +155,8 @@ private enum class AppState {
     ENERGY_RUNNING,     // sweep a correr (tela apagada, PARTIAL_WAKE_LOCK ativo)
     COMPLETE,           // sweep concluído — pode enviar via MQTT
     SENDING_MQTT,       // a transmitir sweep_summary para o broker
+    CROSSOVER_RUNNING,  // crossover GPU/CPU a correr (latência apenas, ~3-5 min)
+    CROSSOVER_COMPLETE, // crossover concluído — mostra MAC de crossover
     ERROR               // falha no download — botão retry
 }
 
@@ -163,13 +170,14 @@ fun BenchmarkApp(
     val scope       = rememberCoroutineScope()
     val modelLoader = remember { ModelLoader(context) }
 
-    var appState       by remember { mutableStateOf(AppState.DOWNLOADING_ALL) }
-    var statusText     by remember { mutableStateOf("") }
-    var downloadStep   by remember { mutableStateOf(0) }   // quantos modelos já prontos (0..4)
-    var downloadLabel  by remember { mutableStateOf("") }  // nome atual sendo verificado/baixado
-    var energyStep     by remember { mutableStateOf("") }
-    var energyProgress by remember { mutableStateOf(0f) }
-    var retryCount     by remember { mutableStateOf(0) }   // incrementado para re-disparar LaunchedEffect
+    var appState        by remember { mutableStateOf(AppState.DOWNLOADING_ALL) }
+    var statusText      by remember { mutableStateOf("") }
+    var downloadStep    by remember { mutableStateOf(0) }   // quantos modelos já prontos (0..4)
+    var downloadLabel   by remember { mutableStateOf("") }  // nome atual sendo verificado/baixado
+    var energyStep      by remember { mutableStateOf("") }
+    var energyProgress  by remember { mutableStateOf(0f) }
+    var retryCount      by remember { mutableStateOf(0) }   // incrementado para re-disparar LaunchedEffect
+    var crossoverMacResult by remember { mutableStateOf(-1L) } // -1 = não encontrado no intervalo
 
     // ── User-configurable launch settings ────────────────────────────────
     var numRounds      by remember { mutableStateOf(EnergyBenchmarkSession.DEFAULT_NUM_ROUNDS) }
@@ -190,11 +198,26 @@ fun BenchmarkApp(
                         if (step >= 0 && total > 0) energyProgress = step.toFloat() / total
                     }
                     BenchmarkForegroundService.ACTION_COMPLETE -> {
-                        val csvName = intent.getStringExtra(
+                        val csvName      = intent.getStringExtra(
                             BenchmarkForegroundService.EXTRA_CSV_NAME) ?: ""
+                        val crossoverMac = intent.getLongExtra(
+                            BenchmarkForegroundService.EXTRA_CROSSOVER_MAC, -1L)
                         notifySweepComplete(context, csvName)
-                        statusText = "Concluído →\n$csvName"
-                        appState   = AppState.COMPLETE
+
+                        if (crossoverMac != -1L || csvName.startsWith("crossover_")) {
+                            // Crossover session completed
+                            crossoverMacResult = crossoverMac
+                            statusText = if (crossoverMac > 0) {
+                                "Crossover: ~${formatMac(crossoverMac)}\n$csvName"
+                            } else {
+                                "Crossover: fora do intervalo\n$csvName"
+                            }
+                            appState = AppState.CROSSOVER_COMPLETE
+                        } else {
+                            // Energy session completed
+                            statusText = "Concluído →\n$csvName"
+                            appState   = AppState.COMPLETE
+                        }
                     }
                     BenchmarkForegroundService.ACTION_ERROR -> {
                         statusText = intent.getStringExtra(
@@ -295,7 +318,10 @@ fun BenchmarkApp(
                     }
 
                     Column(
-                        modifier            = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        modifier            = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -349,6 +375,7 @@ fun BenchmarkApp(
                             modifier  = Modifier.fillMaxWidth()
                         )
 
+                        // ── Energy sweep button ───────────────────────────
                         Button(onClick = {
                             // Remove keep-screen-on → o sistema apaga a tela pelo timeout
                             (context as? ComponentActivity)?.window
@@ -374,6 +401,18 @@ fun BenchmarkApp(
                                 )
                             }
                         }) { Text("▶ Iniciar") }
+
+                        // ── Crossover GPU/CPU button ──────────────────────
+                        // Latency-only sweep (~3-5 min). Screen does NOT need
+                        // to be off — latency is robust to display state.
+                        Button(onClick = {
+                            energyStep     = "Iniciando crossover…"
+                            energyProgress = 0f
+                            appState       = AppState.CROSSOVER_RUNNING
+                            context.startForegroundService(
+                                BenchmarkForegroundService.startCrossoverIntent(context)
+                            )
+                        }) { Text("⚖ Crossover GPU/CPU") }
 
                         if (hasPreviousResult) {
                             Button(onClick = {
@@ -485,6 +524,86 @@ fun BenchmarkApp(
                             textAlign = TextAlign.Center,
                             modifier  = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                         )
+                    }
+                }
+
+                // ── Crossover a correr ────────────────────────────────────
+                AppState.CROSSOVER_RUNNING -> {
+                    Column(
+                        modifier            = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text      = "⚖ Crossover…",
+                            fontSize  = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                        CircularProgressIndicator(
+                            progress    = energyProgress,
+                            modifier    = Modifier.padding(vertical = 4.dp),
+                            strokeWidth = 4.dp
+                        )
+                        Text(
+                            text      = "%d%% — %s".format(
+                                (energyProgress * 100).toInt(), energyStep
+                            ),
+                            fontSize  = 9.sp,
+                            color     = Color.Gray,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // ── Crossover concluído ───────────────────────────────────
+                AppState.CROSSOVER_COMPLETE -> {
+                    Column(
+                        modifier            = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text      = statusText,
+                            fontSize  = 10.sp,
+                            textAlign = TextAlign.Center,
+                            modifier  = Modifier.fillMaxWidth()
+                        )
+                        // MQTT button (same broker as energy sweep)
+                        Button(onClick = {
+                            appState   = AppState.SENDING_MQTT
+                            statusText = "Conectando MQTT…"
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    sendLastCrossoverViaMqtt(context)
+                                }
+                                statusText = result
+                                appState   = AppState.CROSSOVER_COMPLETE
+                            }
+                        }) { Text("📡 Enviar MQTT") }
+
+                        // Upload to HTTP server
+                        Button(onClick = {
+                            appState   = AppState.SENDING_MQTT
+                            statusText = "Enviando CSV…"
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    uploadLastCrossoverCsv(context)
+                                }
+                                statusText = result
+                                appState   = AppState.CROSSOVER_COMPLETE
+                            }
+                        }) { Text("📤 Enviar servidor") }
+
+                        Button(onClick = {
+                            (context as? ComponentActivity)?.window
+                                ?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            appState = AppState.READY
+                        }) { Text("← Voltar") }
                     }
                 }
 
@@ -616,6 +735,63 @@ private fun sendLastResultViaMqtt(context: Context): String {
     mqtt.publishSummary(records, csvTestMode)
     mqtt.disconnect()
     return "Enviados ${records.size} registos ✓"
+}
+
+/**
+ * Reads the most recent crossover_*.csv, parses it and publishes via MQTT.
+ * Returns a status string for the UI.
+ */
+private fun sendLastCrossoverViaMqtt(context: Context): String {
+    val csvFile = context.filesDir
+        .listFiles { f -> f.name.startsWith("crossover_") && f.name.endsWith(".csv") }
+        ?.maxByOrNull { it.lastModified() }
+        ?: return "Nenhum crossover_*.csv encontrado"
+
+    val records    = mutableListOf<CrossoverRecord>()
+    val lines      = csvFile.readLines()
+    val header     = lines.firstOrNull { !it.startsWith("#") } ?: return "CSV inválido"
+    var crossoverMac = -1L
+
+    // Extract crossoverMac from comment header
+    lines.firstOrNull { it.startsWith("# crossoverMac=") }
+        ?.removePrefix("# crossoverMac=")
+        ?.toLongOrNull()
+        ?.let { crossoverMac = it }
+
+    for (line in lines) {
+        if (line.startsWith("#") || line == header || line.isBlank()) continue
+        val r = CrossoverRecord.fromCsvRow(line)
+        if (r != null) records += r
+    }
+    if (records.isEmpty()) return "CSV sem dados"
+
+    val mqtt = MqttPublisher()
+    if (!mqtt.connect()) return "MQTT: falha na ligação"
+    mqtt.publishCrossoverSummary(records, crossoverMac)
+    mqtt.disconnect()
+    return "Enviados ${records.size} registos ✓  (crossoverMac=$crossoverMac)"
+}
+
+/**
+ * Finds the most recent crossover_*.csv in filesDir and uploads it to the server.
+ * Returns a status string for the UI.
+ */
+private fun uploadLastCrossoverCsv(context: Context): String {
+    val csvFile = context.filesDir
+        .listFiles { f -> f.name.startsWith("crossover_") && f.name.endsWith(".csv") }
+        ?.maxByOrNull { it.lastModified() }
+        ?: return "Nenhum crossover_*.csv encontrado"
+
+    val session = CrossoverBenchmarkSession(context, ModelLoader.SERVER_BASE_URL)
+    val ok = session.uploadCsv(csvFile)
+    return if (ok) "Enviado: ${csvFile.name} ✓" else "Falha no upload — ficheiro em ${csvFile.name}"
+}
+
+/** Formats a MAC count for display: 1 200 000 → "1.2M", 495 000 → "495k". */
+private fun formatMac(mac: Long): String = when {
+    mac >= 1_000_000L -> String.format(Locale.US, "%.1fM MACs", mac / 1_000_000.0)
+    mac >= 1_000L     -> String.format(Locale.US, "%.0fk MACs", mac / 1_000.0)
+    else              -> "$mac MACs"
 }
 
 // ── Preview ───────────────────────────────────────────────────────────────────

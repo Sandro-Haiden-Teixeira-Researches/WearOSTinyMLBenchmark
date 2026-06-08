@@ -64,11 +64,23 @@ class BenchmarkForegroundService : Service() {
         const val EXTRA_NUM_ROUNDS      = "num_rounds"
         const val EXTRA_SPEAKER_ENABLED = "speaker_enabled"
 
+        /**
+         * Session type discriminator.
+         * "energy"    → full EnergyBenchmarkSession (default, existing behaviour)
+         * "crossover" → CrossoverBenchmarkSession (latency-only GPU/CPU sweep)
+         */
+        const val EXTRA_SESSION_TYPE    = "session_type"
+        const val SESSION_ENERGY        = "energy"
+        const val SESSION_CROSSOVER     = "crossover"
+
+        /** Extra attached to ACTION_COMPLETE for crossover sessions. -1 if not found. */
+        const val EXTRA_CROSSOVER_MAC   = "crossover_mac"
+
         private const val FG_NOTIF_ID   = 2001
         private const val FG_CHANNEL_ID = "benchmark_running"
 
         /**
-         * Creates the Intent used to start this service.
+         * Creates the Intent to start the full energy sweep.
          *
          * @param numRounds      How many consecutive measurement rounds to run per model × delegate.
          * @param speakerEnabled Whether the TTS announcer should speak during the sweep.
@@ -78,9 +90,19 @@ class BenchmarkForegroundService : Service() {
             numRounds      : Int     = EnergyBenchmarkSession.DEFAULT_NUM_ROUNDS,
             speakerEnabled : Boolean = true
         ): Intent = Intent(context, BenchmarkForegroundService::class.java).apply {
+            putExtra(EXTRA_SESSION_TYPE,    SESSION_ENERGY)
             putExtra(EXTRA_NUM_ROUNDS,      numRounds)
             putExtra(EXTRA_SPEAKER_ENABLED, speakerEnabled)
         }
+
+        /**
+         * Creates the Intent to start the GPU/CPU latency crossover sweep.
+         * Latency-only — no fuel gauge, no baseline, no energy columns.
+         */
+        fun startCrossoverIntent(context: Context): Intent =
+            Intent(context, BenchmarkForegroundService::class.java).apply {
+                putExtra(EXTRA_SESSION_TYPE, SESSION_CROSSOVER)
+            }
     }
 
     // SupervisorJob so a crash in the benchmark doesn't silently kill the scope.
@@ -96,11 +118,12 @@ class BenchmarkForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "onStartCommand — promoting to foreground")
 
+        val sessionType    = intent?.getStringExtra(EXTRA_SESSION_TYPE) ?: SESSION_ENERGY
         val numRounds      = intent?.getIntExtra(EXTRA_NUM_ROUNDS, EnergyBenchmarkSession.DEFAULT_NUM_ROUNDS)
             ?: EnergyBenchmarkSession.DEFAULT_NUM_ROUNDS
         val speakerEnabled = intent?.getBooleanExtra(EXTRA_SPEAKER_ENABLED, true) ?: true
 
-        Log.i(TAG, "Settings: numRounds=$numRounds  speakerEnabled=$speakerEnabled")
+        Log.i(TAG, "Settings: sessionType=$sessionType  numRounds=$numRounds  speakerEnabled=$speakerEnabled")
 
         val notification = buildProgressNotification("Iniciando…", 0, 0)
         // API 34 requires the foreground service type to be declared here AND in the manifest.
@@ -114,7 +137,10 @@ class BenchmarkForegroundService : Service() {
         }
 
         vibrateStart()       // 2 pulsos curtos — "a medir agora"
-        launchBenchmark(numRounds, speakerEnabled)
+        when (sessionType) {
+            SESSION_CROSSOVER -> launchCrossover()
+            else              -> launchBenchmark(numRounds, speakerEnabled)
+        }
         return START_NOT_STICKY  // do not restart if killed; user must press Iniciar again
     }
 
@@ -160,6 +186,42 @@ class BenchmarkForegroundService : Service() {
                 }
             } finally {
                 announcer?.shutdown()
+                stopSelf()
+            }
+        }
+    }
+
+    // ── Crossover session coroutine ───────────────────────────────────────
+
+    private fun launchCrossover() {
+        serviceScope.launch {
+            val session = CrossoverBenchmarkSession(
+                context       = this@BenchmarkForegroundService,
+                serverBaseUrl = ModelLoader.SERVER_BASE_URL
+            )
+
+            session.onProgress = { step, total, desc ->
+                updateProgressNotification(desc, step, total)
+                broadcast(ACTION_PROGRESS) {
+                    putExtra(EXTRA_STEP,  step)
+                    putExtra(EXTRA_TOTAL, total)
+                    putExtra(EXTRA_DESC,  desc)
+                }
+            }
+
+            try {
+                val (csvFile, crossoverMac) = session.run()
+                Log.i(TAG, "Crossover complete — ${csvFile.name}  crossoverMac=$crossoverMac")
+                broadcast(ACTION_COMPLETE) {
+                    putExtra(EXTRA_CSV_NAME,     csvFile.name)
+                    putExtra(EXTRA_CROSSOVER_MAC, crossoverMac)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Crossover failed", e)
+                broadcast(ACTION_ERROR) {
+                    putExtra(EXTRA_DESC, e.message ?: "Erro desconhecido no crossover")
+                }
+            } finally {
                 stopSelf()
             }
         }

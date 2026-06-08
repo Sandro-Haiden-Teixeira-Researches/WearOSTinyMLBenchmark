@@ -131,6 +131,41 @@ class MqttPublisher(
         }
     }
 
+    /**
+     * Publishes the crossover sweep summary as a single JSON message.
+     * Mirrors [publishSummary] but for [CrossoverRecord] results.
+     *
+     * @param records     All per-round CrossoverRecords from the session.
+     * @param crossoverMac Interpolated MAC crossover point; -1 if not found in range.
+     */
+    fun publishCrossoverSummary(records: List<CrossoverRecord>, crossoverMac: Long) {
+        if (!ensureConnected()) {
+            Log.w(TAG, "MQTT_CROSSOVER SKIP  reason=not_connected")
+            return
+        }
+        val c = client ?: return
+        runCatching {
+            val ts          = System.currentTimeMillis()
+            val recordsJson = records.joinToString(",\n    ") { it.toJson() }
+            val payload = """
+{
+  "type": "crossover_summary",
+  "ts": $ts,
+  "crossoverMac": $crossoverMac,
+  "totalRecords": ${records.size},
+  "records": [
+    $recordsJson
+  ]
+}""".trimIndent()
+            val bytes = payload.toByteArray(Charsets.UTF_8)
+            c.publish(topic, MqttMessage(bytes).apply { qos = 1 })
+            Log.i(TAG, "MQTT_CROSSOVER OK  ts=$ts  records=${records.size}  " +
+                "crossoverMac=$crossoverMac  bytes=${bytes.size}")
+        }.onFailure {
+            Log.e(TAG, "MQTT_CROSSOVER FAIL  error=${it.message}", it)
+        }
+    }
+
     /** Disconnect gracefully. */
     fun disconnect() {
         runCatching {

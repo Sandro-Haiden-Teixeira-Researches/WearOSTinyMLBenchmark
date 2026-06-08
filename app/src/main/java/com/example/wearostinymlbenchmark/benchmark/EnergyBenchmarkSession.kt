@@ -62,7 +62,7 @@ class EnergyBenchmarkSession(
          *   For dense_nn @ 0.07ms: 30s budget → ~430k inferences; charge delta ≈ several µAh.
          *   For LSTM @ 3.2ms: 30s budget → ~9k inferences; charge delta well above quantisation.
          */
-        const val TEST_MODE = true
+        const val TEST_MODE = false
 
         private val BASELINE_MS       = if (TEST_MODE) 3_000L  else 60_000L
         private val WARMUP_COUNT      = if (TEST_MODE) 2       else 50

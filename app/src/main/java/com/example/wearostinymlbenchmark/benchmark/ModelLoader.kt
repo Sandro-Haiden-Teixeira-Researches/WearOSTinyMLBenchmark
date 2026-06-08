@@ -38,9 +38,9 @@ class ModelLoader(private val context: Context) {
                 val isEmulator = ifaces.any { iface ->
                     iface.inetAddresses.toList().any { it.hostAddress == "10.0.2.15" }
                 }
-                if (isEmulator) "http://10.0.2.2:3000" else "http://192.168.0.130:3000"
+                if (isEmulator) "http://10.0.2.2:3000" else "http://192.168.0.125:3000"
             } catch (_: Exception) {
-                "http://192.168.0.127:3000"
+                "http://192.168.0.125:3000"
             }
         }
     }

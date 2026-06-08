@@ -18,5 +18,17 @@
   {
     "modelName": "tcn",
     "preprocessMode": "RAW_SEQUENCE"
+  },
+  {
+    "modelName": "tcn_w9",
+    "preprocessMode": "RAW_SEQUENCE"
+  },
+  {
+    "modelName": "tcn_w20",
+    "preprocessMode": "RAW_SEQUENCE"
+  },
+  {
+    "modelName": "tcn_w41",
+    "preprocessMode": "RAW_SEQUENCE"
   }
 ]
